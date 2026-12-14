@@ -58,6 +58,8 @@ var sec_idx := -1
 var sec_conecto := false
 ## Golpes que todavía aguanta sin frenarse (caparazón de Elias).
 var armadura_restante := 0
+## Frames (de física) de los últimos golpes que conectó, para dialogo_combo.
+var golpes_recientes: Array[int] = []
 
 ## Qué animación de sprite usa cada "pose" de ataque.
 const ANIM_DE_POSE := {
@@ -366,7 +368,7 @@ func _iniciar_ataque(a: AttackData) -> void:
 	if en_suelo and a.dash_velocidad == 0.0:
 		vel.x = 0.0
 	_sonido_al_lanzar(a)
-	if not a.dialogos.is_empty() and pelea:
+	if not a.dialogos.is_empty() and pelea and not a.dialogo_al_activar:
 		var extra := 45 if a.id == "ulti" else 0  # la ulti congela la pantalla
 		pelea.efectos.dialogo(self, String(a.dialogos.pick_random()), 80 + extra)
 	_cambiar(Estado.ATACANDO, true)
@@ -395,7 +397,8 @@ func _tick_ataque() -> void:
 	var a := ataque_actual
 	var f := frame_estado
 	# Con anim_activo (caparazón, moonwalk) se desliza recién cuando arranca el loop.
-	var desde := f_startup if a.anim_activo != "" else 0
+	# Los combos encadenados (ulti de Elias) también esperan a terminar la pausa.
+	var desde := f_startup if (a.anim_activo != "" or a.dialogo_al_activar or a.secuencia.size() > 0) else 0
 	if a.dash_velocidad != 0.0 and f > desde and f <= f_startup + f_active:
 		vel.x = a.dash_velocidad * mirando * datos.velocidad_movimiento
 	elif en_suelo:
@@ -405,6 +408,9 @@ func _tick_ataque() -> void:
 	if a.ralentiza_al_usar and rival and f <= f_startup + f_active:
 		rival.lentitud_frames = maxi(rival.lentitud_frames, a.ralentiza_frames)
 		rival.lentitud_factor = a.ralentiza_factor
+
+	if f == f_startup + 1 and a.dialogo_al_activar and not a.dialogos.is_empty() and pelea:
+		pelea.efectos.dialogo(self, String(a.dialogos.pick_random()), 110)
 
 	if f == f_startup + 1 and a.es_rayo:
 		Sonido.tocar("rayo")
@@ -440,6 +446,9 @@ func golpe_conectado() -> void:
 	golpe_disponible = false
 	golpes_restantes -= 1
 	frames_desde_golpe = 0
+	if ataque_actual and ataque_actual.corta_al_pegar and en_activo():
+		frame_estado = f_startup + f_active  # salta a la recuperación
+		vel.x = 0.0
 
 
 # ------------------------------------------------------------------ física
@@ -797,6 +806,8 @@ func _anim_de_ataque() -> String:
 	if ataque_actual == null:
 		return "punch"
 	var id := ataque_actual.id
+	if ataque_actual.anim != "":
+		return ataque_actual.anim if datos.sprites.has(ataque_actual.anim) else ataque_actual.anim_respaldo
 	if id.begins_with("especial") or id == "ulti":
 		return id
 	return ANIM_DE_POSE.get(ataque_actual.pose, "punch")
@@ -815,6 +826,12 @@ func _frame_ataque(anim: String) -> int:
 		if f <= fin_activo:
 			return 2 + int((f - f_startup) / 3.0) % 2
 		return 0
+	# Ataques con tira propia y dash (Paquetazo de Elias): 0 = preparación,
+	# 1 = dash, 2 = golpe (todo el activo), 3 = recuperación.
+	if a.anim != "" and anim == a.anim and a.dash_velocidad != 0.0:
+		if f <= f_startup:
+			return 0 if f <= f_startup / 2.0 else 1
+		return 2 if f <= fin_activo else 3
 	# Lanzamientos (proyectiles y la cámara): preparación en 2 tiempos y el
 	# frame del lanzamiento queda un rato más.
 	var lanza := anim == "especial_2" or a.es_proyectil

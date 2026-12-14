@@ -15,7 +15,7 @@ const ANIMACIONES := [
 	"idle", "walk", "jump", "crouch", "block",
 	"punch", "kick", "low_kick", "jump_punch", "jump_kick",
 	"grab", "hit", "ko", "victory",
-	"especial_1", "especial_2", "proyectil", "ulti", "caparazon",
+	"especial_1", "especial_2", "proyectil", "ulti", "caparazon", "paquetazo",
 ]
 
 
@@ -97,10 +97,26 @@ static func crear() -> CharacterData:
 		"hitstun": 36, "hitstop": 10,
 		"hitbox": Rect2(25, -160, 75, 45), "empuje": 10.0, "lanza": 8.0, "temblor": true,
 	})
-	# Teclea en la notebook y, un momento después, le cae una factura gigante
-	# desde arriba donde estaba el rival (contra los que pelean de lejos).
+	# Paquetazo: dash cortito y estocada con el desodorante escondido en el
+	# pantalón (chiste interno). Tira "paquetazo" (Elias6.jpeg); mientras no
+	# esté, usa la piña.
 	_agregar(d, {
-		"id": "especial_1", "nombre": "Pidió CAE desde el sistema web", "pose": "lanzar",
+		"id": "especial_1", "nombre": "Paquetazo", "pose": "embestida",
+		"dialogos": ["¿Querés paquetazo?"],
+		"anim": "paquetazo", "anim_respaldo": "punch",
+		"danio": 120.0, "chip": 0.2, "nivel": AttackData.Nivel.MEDIO,
+		"startup": 9, "active": 8, "recovery": 18,
+		"hitstun": 24, "blockstun": 14, "hitstop": 9,
+		"hitbox": Rect2(30, -110, 70, 45), "empuje": 10.0, "temblor": true,
+		"dash_velocidad": 11.0,
+		"cooldown": 120, "medidor_al_usar": 3.0,
+	})
+	# APAGADO (reemplazado por el Paquetazo): teclea en la notebook y le cae una
+	# factura gigante desde arriba. Para volver a usarlo, cambiar su id a
+	# "especial_1" y sacarle ese id al Paquetazo.
+	_agregar(d, {
+		"id": "cae_web_apagado", "nombre": "Pidió CAE desde el sistema web", "pose": "lanzar",
+		"anim": "especial_1",
 		"dialogos": ["¡Pidió CAE desde el sistema web!"],
 		"danio": 140.0, "chip": 0.2, "nivel": AttackData.Nivel.ALTO,
 		"startup": 14, "active": 1, "recovery": 22,
@@ -122,16 +138,18 @@ static func crear() -> CharacterData:
 		"anim_activo": "caparazon",
 		"cooldown": 180, "medidor_al_usar": 3.0,
 	})
-	# Ulti: dash cortito y combo piña, piña, patada, piña casi instantáneo, con el
-	# daño de sus golpes normales. Si el primero conecta, el resto entra seguro.
+	# Ulti: primero dice la frase, después una mini pausa (congelamiento + carga,
+	# como el rayo de Franco) y al soltarse la pausa sale con un dash cortito y
+	# el combo piña, piña, patada, piña casi instantáneo, con el daño de sus
+	# golpes normales. Si el primero conecta, el resto entra seguro.
 	_agregar(d, {
-		"id": "ulti", "nombre": "Boca, Boca, Boca", "pose": "ulti",
-		"dialogos": ["¡BOCA, BOCA, BOOOOCA!"],
+		"id": "ulti", "nombre": "Se conectó Elias", "pose": "ulti",
+		"dialogos": ["¿Vos dijiste \"SE CONECTÓ ELIAS Y DEJÓ DE FUNCIONAR\"?"],
 		"danio": 0.0, "chip": 0.1, "nivel": AttackData.Nivel.MEDIO,
-		"startup": 10, "active": 24, "recovery": 20,
+		"startup": 40, "active": 24, "recovery": 20,
 		"hitstun": 22, "blockstun": 10, "hitstop": 5,
 		"secuencia": ["pina", "pina", "patada", "pina"], "intervalo_golpes": 6,
-		"dash_velocidad": 6.0, "temblor": true,
+		"dash_velocidad": 8.0, "temblor": true,
 	})
 	return d
 

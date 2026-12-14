@@ -26,6 +26,7 @@ static func crear() -> CharacterData:
 	d.velocidad_ataque = 1.6
 	d.fuerza_salto = 16.5
 	d.saltos_extra = 1  # doble salto
+	d.dialogo_combo = "¡Soy Ian del Abastecedor!"  # al meter 3 golpes en menos de 2 s
 	d.escala_hurtbox = Vector2(0.9, 1.1)  # flaquito
 	d.color_p1 = Color(0.2, 0.2, 0.22)
 	d.color_p2 = Color(0.85, 0.25, 0.3)
@@ -87,14 +88,14 @@ static func crear() -> CharacterData:
 	})
 
 	# --- 6 a 9: agarre, especiales y ulti (siempre con texto)
-	# Apretón de manos y empujón.
+	# Lo agarra de un poco más lejos y lo trae hasta pegado (sin empujarlo).
 	_agregar(d, {
-		"id": "agarre", "nombre": "Soy Ian del Abastecedor", "pose": "agarre",
-		"dialogos": ["¡Soy Ian del Abastecedor!"],
-		"danio": 90.0, "es_agarre": true,
+		"id": "agarre", "nombre": "Compré medialunas", "pose": "agarre",
+		"dialogos": ["¡Vení que compré medialunas!"],
+		"danio": 90.0, "es_agarre": true, "atrae": true,
 		"startup": 4, "active": 4, "recovery": 18,
 		"hitstun": 32, "hitstop": 8,
-		"hitbox": Rect2(25, -160, 68, 42), "empuje": 14.0, "temblor": true,
+		"hitbox": Rect2(25, -165, 110, 52), "empuje": 0.0, "temblor": true,
 	})
 	# Tira 3 pollos al spiedo en abanico que caen en arco.
 	_agregar(d, {
@@ -120,6 +121,7 @@ static func crear() -> CharacterData:
 		"hitbox": Rect2(0, -170, 55, 165),  # el cuerpo de espaldas: pega una vez
 		"startup": 16, "active": 140, "recovery": 12,
 		"dash_velocidad": 2.7, "anim_activo": "moonwalk", "anim_activo_de_espaldas": true,
+		"corta_al_pegar": true,  # si le pega, el moonwalk termina ahí
 		"ralentiza_al_usar": true, "ralentiza_frames": 30, "ralentiza_factor": 0.5,
 		"sonido": "especial",
 		"cooldown": 300, "medidor_al_usar": 3.0,

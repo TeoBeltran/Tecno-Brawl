@@ -9,6 +9,8 @@ extends Resource
 ## Divide los frames de cada ataque (1.2 = pega un 20% más rápido).
 @export var velocidad_ataque: float = 1.0
 @export var fuerza_salto: float = 17.0
+## Frase que dice al meter 3 golpes en pocos segundos (vacía = no dice nada).
+@export var dialogo_combo: String = ""
 ## Saltos extra en el aire (1 = doble salto).
 @export var saltos_extra: int = 0
 ## Fuerza del salto en el aire. Si es 0, usa el 70% del salto normal.

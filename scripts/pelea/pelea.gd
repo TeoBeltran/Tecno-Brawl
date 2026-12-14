@@ -396,6 +396,9 @@ func _resolver_golpe(atacante: Luchador, defensor: Luchador, a: AttackData, punt
 	if a.cruza_lado:
 		defensor.position.x = atacante.position.x - atacante.mirando * 85.0
 		dir = -atacante.mirando
+	# Agarre que atrae (Ian): lo trae hasta quedar pegado adelante.
+	if a.atrae:
+		defensor.position.x = atacante.position.x + atacante.mirando * 70.0
 
 	var en_combo := defensor.estado == Luchador.Estado.HITSTUN
 	defensor.combo_recibido = defensor.combo_recibido + 1 if en_combo else 1
@@ -424,7 +427,25 @@ func _resolver_golpe(atacante: Luchador, defensor: Luchador, a: AttackData, punt
 		c.frames = 90
 		if c.n == 3:
 			Sonido.tocar("voz_combo")
+	_chequear_dialogo_combo(atacante)
 	return true
+
+
+## 3 golpes que conectan en menos de 2 segundos: el personaje dice su frase de
+## combo (Ian: "¡Soy Ian del Abastecedor!"). Después vuelve a contar de cero.
+const COMBO_DIALOGO_FRAMES := 120
+
+
+func _chequear_dialogo_combo(l: Luchador) -> void:
+	if l.datos.dialogo_combo == "":
+		return
+	var ahora := Engine.get_physics_frames()
+	l.golpes_recientes.append(ahora)
+	while not l.golpes_recientes.is_empty() and ahora - l.golpes_recientes[0] > COMBO_DIALOGO_FRAMES:
+		l.golpes_recientes.pop_front()
+	if l.golpes_recientes.size() >= 3:
+		l.golpes_recientes.clear()
+		efectos.dialogo(l, l.datos.dialogo_combo, 90)
 
 
 ## Escalado de combos (para que no se pueda ganar spameando un golpe rápido):

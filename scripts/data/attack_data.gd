@@ -68,6 +68,12 @@ enum Nivel { ALTO, MEDIO, BAJO }
 @export var ralentiza_al_usar: bool = false
 ## Agarre que deja al rival del otro lado (Elias).
 @export var cruza_lado: bool = false
+## Tira de sprites propia del ataque (ej. "paquetazo"). Si el personaje todavía
+## no la tiene, usa anim_respaldo.
+@export var anim: String = ""
+@export var anim_respaldo: String = "punch"
+## Agarre que trae al rival hasta pegado adelante en vez de empujarlo (Ian).
+@export var atrae: bool = false
 ## Golpes que aguanta sin frenarse mientras hace el ataque (caparazón de Elias).
 @export var armadura: int = 0
 ## Mientras hace el ataque, los proyectiles lo atraviesan.
@@ -78,6 +84,12 @@ enum Nivel { ALTO, MEDIO, BAJO }
 ## La tira de anim_activo se dibuja de espaldas al rival (moonwalk: avanza
 ## hacia el rival caminando "para atrás").
 @export var anim_activo_de_espaldas: bool = false
+## Apenas toca al rival (golpe o bloqueo) el ataque se corta y pasa a la
+## recuperación (moonwalk de Ian).
+@export var corta_al_pegar: bool = false
+## El diálogo sale cuando termina la preparación (después de la pausa), no al
+## arrancar el ataque (ulti de Elias).
+@export var dialogo_al_activar: bool = false
 ## Combo: ids de ataques que se encadenan uno detrás de otro, cada intervalo_golpes
 ## frames (ulti de Elias). Si el primero conecta, el resto entra seguro.
 @export var secuencia: Array = []
