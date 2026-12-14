@@ -26,10 +26,6 @@ func _draw() -> void:
 	_dibujar_tiempo()
 	if not pelea.pausado:
 		_dibujar_mensajes()
-	if pelea.super_freeze > 0 and pelea.ulti_de:
-		var x := 320.0 if pelea.ulti_de.jugador == 1 else 960.0
-		_texto("¡ULTI!", x, 330, 72, Color(1.0, 0.85, 0.2))
-		_texto(pelea.ulti_de.datos.ataque("ulti").nombre.to_upper(), x, 380, 30, Color.WHITE)
 	_texto("Esc: pausa    ·    F1: ver hitboxes", CENTRO, 708, 14, Color(1, 1, 1, 0.45), 3)
 	if pelea.pausado and not pelea.viendo_controles:
 		_dibujar_pausa()

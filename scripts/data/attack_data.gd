@@ -64,3 +64,35 @@ enum Nivel { ALTO, MEDIO, BAJO }
 @export var ralentiza_factor: float = 0.5
 ## Rayo: se dibuja a lo largo de toda la hitbox mientras está activo.
 @export var es_rayo: bool = false
+## Ralentiza al rival apenas se usa (sin tener que pegarle), con ralentiza_frames.
+@export var ralentiza_al_usar: bool = false
+## Agarre que deja al rival del otro lado (Elias).
+@export var cruza_lado: bool = false
+## Golpes que aguanta sin frenarse mientras hace el ataque (caparazón de Elias).
+@export var armadura: int = 0
+## Mientras hace el ataque, los proyectiles lo atraviesan.
+@export var inmune_proyectiles: bool = false
+## Tira que se repite mientras el ataque está activo (caparazón, moonwalk).
+## La preparación usa la tira del ataque hacia adelante y la recuperación al revés.
+@export var anim_activo: String = ""
+## La tira de anim_activo se dibuja de espaldas al rival (moonwalk: avanza
+## hacia el rival caminando "para atrás").
+@export var anim_activo_de_espaldas: bool = false
+## Combo: ids de ataques que se encadenan uno detrás de otro, cada intervalo_golpes
+## frames (ulti de Elias). Si el primero conecta, el resto entra seguro.
+@export var secuencia: Array = []
+
+@export_group("Proyectil (más opciones)")
+## "recto" (va derecho), "arco" (con gravedad), "cae" (cae desde arriba sobre
+## el rival, después de proyectil_espera) o "vehiculo" (entra desde el borde de
+## atrás y cruza toda la pantalla).
+@export var proyectil_tipo: String = "recto"
+@export var proyectil_cantidad: int = 1
+## Velocidad vertical inicial de cada proyectil (tipo "arco"), uno por proyectil.
+@export var proyectil_vy: Array = []
+@export var proyectil_gravedad: float = 0.0
+@export var proyectil_espera: int = 0
+## Tamaño de la caja de golpe; si es cero usa proyectil_radio.
+@export var proyectil_tamano: Vector2 = Vector2.ZERO
+## Tira de sprites que usa el proyectil.
+@export var proyectil_sprite: String = "proyectil"

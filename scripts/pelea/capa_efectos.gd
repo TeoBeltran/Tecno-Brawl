@@ -39,10 +39,9 @@ func _draw() -> void:
 		draw_string_outline(fuente, pos, d.t, HORIZONTAL_ALIGNMENT_CENTER, 400, tam, 8, Color(0, 0, 0, alfa))
 		draw_string(fuente, pos, d.t, HORIZONTAL_ALIGNMENT_CENTER, 400, tam, Color(col, alfa))
 
-	# Durante el congelamiento de la ulti el cartel grande ya dice el nombre.
-	if not (pelea and pelea.super_freeze > 0):
-		for d in dialogos:
-			_dibujar_globo(d)
+	# La ulti no se anuncia con cartel: se ve solo el diálogo del personaje.
+	for d in dialogos:
+		_dibujar_globo(d)
 
 	if pelea and pelea.mostrar_cajas:
 		for l in pelea.luchadores:

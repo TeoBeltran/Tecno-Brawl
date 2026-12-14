@@ -36,8 +36,8 @@ const EQUIPO := [
 	{"id": "gonza", "nombre": "Gonza", "stats": [8, 7, 3, 5], "doble_salto": false},
 	{"id": "franco", "nombre": "Franco", "stats": [5, 5, 5, 8], "doble_salto": true},
 	{"id": "elias", "nombre": "Elias", "stats": [9, 8, 4, 2], "doble_salto": false},
-	{"id": "fede", "nombre": "Fede", "stats": [4, 7, 7, 6], "doble_salto": true},
 	{"id": "ian", "nombre": "Ian", "stats": [3, 4, 10, 4], "doble_salto": true},
+	{"id": "fede", "nombre": "Fede", "stats": [4, 7, 7, 6], "doble_salto": true},
 	{"id": "psico", "nombre": "El Psico", "stats": [5, 5, 4, 9], "doble_salto": false},
 	{"id": "katana", "nombre": "Katana", "stats": [6, 6, 6, 5], "doble_salto": true},
 	{"id": "mateo", "nombre": "Mateo", "stats": [5, 5, 6, 7], "doble_salto": true},
@@ -79,7 +79,10 @@ func _ready() -> void:
 
 
 func _armar_slots() -> void:
-	var jugables := {"gonza": PersonajeGonza.crear(), "franco": PersonajeFranco.crear()}
+	var jugables := {
+		"gonza": PersonajeGonza.crear(), "franco": PersonajeFranco.crear(),
+		"elias": PersonajeElias.crear(), "ian": PersonajeIan.crear(),
+	}
 	var n_relleno := 0
 	for e: Dictionary in EQUIPO:
 		var s := {
@@ -139,12 +142,14 @@ func _crear_preview(j: int, x: float) -> Luchador:
 	return l
 
 
-## El bot es el otro personaje libre: si estás sobre Gonza, el bot es Franco y al revés.
+## El bot es el siguiente personaje libre después del tuyo (en ronda):
+## Gonza → Franco → Elias → Ian → Gonza.
 func _actualizar_bot() -> void:
 	if not slots[cursor].libre:
 		return
-	for i in slots.size():
-		if slots[i].libre and i != cursor:
+	for k in range(1, slots.size()):
+		var i := (cursor + k) % slots.size()
+		if slots[i].libre:
 			cursor_bot = i
 			return
 

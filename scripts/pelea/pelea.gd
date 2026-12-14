@@ -319,15 +319,25 @@ func _chequear_golpes() -> void:
 	for atacante in luchadores:
 		if not (atacante.en_activo() and atacante.golpe_disponible):
 			continue
-		var a := atacante.ataque_actual
+		var a := atacante.ataque_golpe()  # en un combo, el golpe que toca ahora
 		var defensor := atacante.rival
 		if a.es_agarre and not defensor.puede_ser_agarrado():
 			continue
 		var hb := atacante.hitbox_mundo()
+		if not hb.has_area():
+			continue  # ataques que no pegan (moonwalk)
+		# Combo (ulti de Elias): si el primer golpe conectó, el resto entra seguro.
+		if atacante.ataque_actual.secuencia.size() > 0 and atacante.sec_conecto and defensor.estado != Luchador.Estado.KO:
+			defensor.position.x = atacante.position.x + atacante.mirando * 75.0
+			atacante.golpe_conectado()
+			_resolver_golpe(atacante, defensor, a, defensor.position + Vector2(0, -120), atacante.mirando)
+			continue
 		for caja in defensor.hurtboxes():
 			if hb.intersects(caja):
 				atacante.golpe_conectado()
-				_resolver_golpe(atacante, defensor, a, hb.intersection(caja).get_center(), atacante.mirando)
+				var pego := _resolver_golpe(atacante, defensor, a, hb.intersection(caja).get_center(), atacante.mirando)
+				if pego and atacante.ataque_actual.secuencia.size() > 0:
+					atacante.sec_conecto = true
 				break
 
 
@@ -337,20 +347,30 @@ func _chequear_proyectiles() -> void:
 		for j in range(i + 1, proyectiles.size()):
 			var a := proyectiles[i]
 			var b := proyectiles[j]
+			if not (a.choca_con_proyectiles() and b.choca_con_proyectiles()):
+				continue
 			if a.vivo and b.vivo and a.dueno != b.dueno and a.caja().intersects(b.caja()):
 				a.vivo = false
 				b.vivo = false
 				efectos.texto("¡CHOQUE!", (a.position + b.position) / 2.0, Color.WHITE, 28)
 	for p in proyectiles:
-		if not p.vivo:
+		if not p.vivo or p.esperando() or p.ya_pego:
+			if p.position.x < -450.0 or p.position.x > 1730.0:
+				p.vivo = false
 			continue
 		var defensor := p.dueno.rival
+		# Caparazón de Elias: los proyectiles lo atraviesan.
+		if defensor.estado == Luchador.Estado.ATACANDO and defensor.ataque_actual and defensor.ataque_actual.inmune_proyectiles:
+			continue
 		for caja in defensor.hurtboxes():
 			if p.caja().intersects(caja):
-				p.vivo = false
+				if p.ataque.proyectil_tipo == "vehiculo":
+					p.ya_pego = true  # la moto sigue de largo
+				else:
+					p.vivo = false
 				_resolver_golpe(p.dueno, defensor, p.ataque, p.position, p.dir)
 				break
-		if p.position.x < -150.0 or p.position.x > 1430.0:
+		if p.position.x < -450.0 or p.position.x > 1730.0:
 			p.vivo = false
 	for p in proyectiles.duplicate():
 		if not p.vivo:
@@ -358,18 +378,30 @@ func _chequear_proyectiles() -> void:
 			p.queue_free()
 
 
-func _resolver_golpe(atacante: Luchador, defensor: Luchador, a: AttackData, punto: Vector2, dir: int) -> void:
+## Devuelve true si el golpe pegó (no fue bloqueado ni aguantado con armadura).
+func _resolver_golpe(atacante: Luchador, defensor: Luchador, a: AttackData, punto: Vector2, dir: int) -> bool:
 	if defensor.puede_bloquear(a):
 		defensor.recibir_bloqueo(a, dir)
 		Sonido.tocar("bloqueo")
 		hitstop = maxi(hitstop, maxi(3, a.hitstop - 2))
 		efectos.texto("BLOQUEO", punto, Color(0.5, 0.8, 1.0), 26, 30)
-		return
+		return false
+	# Armadura (caparazón de Elias): recibe el daño pero no se frena.
+	if defensor.aguantar_golpe(a):
+		Sonido.tocar("bloqueo", 0.8)
+		hitstop = maxi(hitstop, 4)
+		efectos.texto("¡AGUANTA!", punto, Color(0.6, 1.0, 0.6), 28, 35)
+		return false
+	# Agarre que cruza (Elias): el rival cae del otro lado y sale despedido para allá.
+	if a.cruza_lado:
+		defensor.position.x = atacante.position.x - atacante.mirando * 85.0
+		dir = -atacante.mirando
 
 	var en_combo := defensor.estado == Luchador.Estado.HITSTUN
 	defensor.combo_recibido = defensor.combo_recibido + 1 if en_combo else 1
+	a = _escalar_combo(atacante, a, defensor.combo_recibido)
 	defensor.recibir_golpe(a, dir)
-	if a.id != "ulti":
+	if atacante.ataque_actual == null or atacante.ataque_actual.id != "ulti":
 		atacante.medidor = minf(Luchador.MEDIDOR_MAX, atacante.medidor + a.danio * Luchador.MEDIDOR_POR_PEGAR)
 	hitstop = maxi(hitstop, a.hitstop)
 	if a.temblor:
@@ -392,17 +424,59 @@ func _resolver_golpe(atacante: Luchador, defensor: Luchador, a: AttackData, punt
 		c.frames = 90
 		if c.n == 3:
 			Sonido.tocar("voz_combo")
+	return true
+
+
+## Escalado de combos (para que no se pueda ganar spameando un golpe rápido):
+## cada golpe seguido dentro del mismo combo hace menos daño, deja menos tiempo
+## aturdido y empuja más lejos. Al 3er o 4to golpe el aturdimiento ya es más
+## corto que el golpe siguiente y el rival puede bloquear o escaparse.
+## No se aplica a la ulti ni a los ataques de varios golpes (rayo, ráfagas).
+const COMBO_BAJA_DANIO := 0.10      # -10% de daño por golpe (mínimo 50%)
+const COMBO_BAJA_STUN := 0.18       # -18% de aturdimiento por golpe (mínimo 35%)
+const COMBO_SUBE_EMPUJE := 0.35     # +35% de empuje por golpe
+
+
+func _escalar_combo(atacante: Luchador, a: AttackData, n: int) -> AttackData:
+	if n <= 1:
+		return a
+	var actual := atacante.ataque_actual
+	if actual and (actual.id == "ulti" or actual.golpes > 1 or actual.secuencia.size() > 0):
+		return a
+	var b := a.duplicate() as AttackData
+	var k := float(n - 1)
+	b.danio = roundf(a.danio * maxf(0.5, 1.0 - COMBO_BAJA_DANIO * k))
+	b.hitstun = maxi(4, roundi(a.hitstun * maxf(0.35, 1.0 - COMBO_BAJA_STUN * k)))
+	b.empuje = a.empuje * (1.0 + COMBO_SUBE_EMPUJE * k)
+	return b
 
 
 func lanzar_proyectil(l: Luchador, a: AttackData) -> void:
-	var p := Proyectil.new()
-	p.dueno = l
-	p.ataque = a
-	p.dir = l.mirando
-	p.position = l.position + Vector2(a.proyectil_origen.x * l.mirando, a.proyectil_origen.y)
-	mundo.add_child(p)
+	for i in maxi(1, a.proyectil_cantidad):
+		var p := Proyectil.new()
+		p.dueno = l
+		p.ataque = a
+		p.dir = l.mirando
+		p.position = l.position + Vector2(a.proyectil_origen.x * l.mirando, a.proyectil_origen.y)
+		p.vel = Vector2(a.proyectil_velocidad * l.mirando, 0.0)
+		match a.proyectil_tipo:
+			"arco":
+				if i < a.proyectil_vy.size():
+					p.vel.y = float(a.proyectil_vy[i])
+				p.gravedad = a.proyectil_gravedad
+			"cae":
+				# Cae desde arriba justo donde está el rival ahora.
+				p.position = Vector2(l.rival.position.x, -80.0)
+				p.vel = Vector2(0.0, 4.0)
+				p.gravedad = a.proyectil_gravedad
+				p.espera = a.proyectil_espera
+			"vehiculo":
+				# Entra desde el borde de atrás y cruza toda la pantalla.
+				var x0 := LIMITE_IZQ - 250.0 if l.mirando == 1 else LIMITE_DER + 250.0
+				p.position = Vector2(x0, Luchador.SUELO_Y + a.proyectil_origen.y)
+		mundo.add_child(p)
+		proyectiles.append(p)
 	mundo.move_child(efectos, -1)
-	proyectiles.append(p)
 	Sonido.tocar("proyectil")
 
 

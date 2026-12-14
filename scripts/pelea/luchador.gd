@@ -53,6 +53,11 @@ var frames_ko_suelo := 0
 ## Ralentización (por ejemplo, la cámara de Franco).
 var lentitud_frames := 0
 var lentitud_factor := 1.0
+## Combo encadenado (ulti de Elias): golpe actual y si el primero conectó.
+var sec_idx := -1
+var sec_conecto := false
+## Golpes que todavía aguanta sin frenarse (caparazón de Elias).
+var armadura_restante := 0
 
 ## Qué animación de sprite usa cada "pose" de ataque.
 const ANIM_DE_POSE := {
@@ -350,6 +355,11 @@ func _iniciar_ataque(a: AttackData) -> void:
 	golpes_restantes = a.golpes
 	frames_desde_golpe = 0
 	boton_carga = ""
+	sec_idx = -1
+	sec_conecto = false
+	armadura_restante = a.armadura
+	if a.ralentiza_al_usar and rival:
+		rival.aplicar_lentitud(a.ralentiza_frames, a.ralentiza_factor)
 	medidor = minf(MEDIDOR_MAX, medidor + a.medidor_al_usar)
 	if a.cooldown > 0:
 		cooldowns[a.id] = a.cooldown
@@ -384,16 +394,31 @@ func en_activo() -> bool:
 func _tick_ataque() -> void:
 	var a := ataque_actual
 	var f := frame_estado
-	if a.dash_velocidad != 0.0 and f <= f_startup + f_active:
+	# Con anim_activo (caparazón, moonwalk) se desliza recién cuando arranca el loop.
+	var desde := f_startup if a.anim_activo != "" else 0
+	if a.dash_velocidad != 0.0 and f > desde and f <= f_startup + f_active:
 		vel.x = a.dash_velocidad * mirando * datos.velocidad_movimiento
 	elif en_suelo:
 		vel.x = move_toward(vel.x, 0.0, 1.5)
+
+	# Moonwalk de Ian: el rival queda lento mientras dure (y ralentiza_frames después).
+	if a.ralentiza_al_usar and rival and f <= f_startup + f_active:
+		rival.lentitud_frames = maxi(rival.lentitud_frames, a.ralentiza_frames)
+		rival.lentitud_factor = a.ralentiza_factor
 
 	if f == f_startup + 1 and a.es_rayo:
 		Sonido.tocar("rayo")
 		if pelea:
 			pelea.temblar(f_active, 7.0)
-	if f == f_startup + 1:
+	if a.secuencia.size() > 0:
+		# Combo encadenado: un golpe nuevo cada intervalo_golpes frames.
+		if en_activo():
+			var i := clampi(int((f - f_startup - 1) / maxf(1.0, a.intervalo_golpes)), 0, a.secuencia.size() - 1)
+			if i != sec_idx:
+				sec_idx = i
+				golpe_disponible = true
+				Sonido.tocar("golpe_aire")
+	elif f == f_startup + 1:
 		if a.es_proyectil:
 			if pelea:
 				pelea.lanzar_proyectil(self, a)
@@ -449,6 +474,33 @@ func _aterrizar() -> void:
 
 # ------------------------------------------------------------------ recibir
 
+## En un combo encadenado, el ataque del golpe que toca ahora; si no, el ataque actual.
+func ataque_golpe() -> AttackData:
+	if ataque_actual and ataque_actual.secuencia.size() > 0 and sec_idx >= 0:
+		var sub := datos.ataque(String(ataque_actual.secuencia[sec_idx]))
+		if sub:
+			return sub
+	return ataque_actual
+
+
+func aplicar_lentitud(frames: int, factor: float) -> void:
+	lentitud_frames = frames
+	lentitud_factor = factor
+	if pelea:
+		pelea.efectos.texto("¡LENTO!", position + Vector2(0, -alto() - 50), Color(0.75, 0.55, 1.0), 26, 50)
+
+
+## Armadura: si está en un ataque con armadura, recibe el daño sin frenarse.
+func aguantar_golpe(a: AttackData) -> bool:
+	if estado != Estado.ATACANDO or armadura_restante <= 0 or a.es_agarre:
+		return false
+	armadura_restante -= 1
+	vida = maxf(1.0, vida - a.danio)
+	medidor = minf(MEDIDOR_MAX, medidor + a.danio * MEDIDOR_POR_RECIBIR)
+	flash = 6
+	return true
+
+
 func recibir_golpe(a: AttackData, dir: int) -> void:
 	vida = maxf(0.0, vida - a.danio)
 	medidor = minf(MEDIDOR_MAX, medidor + a.danio * MEDIDOR_POR_RECIBIR)
@@ -464,11 +516,8 @@ func recibir_golpe(a: AttackData, dir: int) -> void:
 		return
 	stun = a.hitstun
 	vel.x = dir * a.empuje
-	if a.ralentiza_frames > 0:
-		lentitud_frames = a.ralentiza_frames
-		lentitud_factor = a.ralentiza_factor
-		if pelea:
-			pelea.efectos.texto("¡LENTO!", position + Vector2(0, -alto() - 50), Color(0.75, 0.55, 1.0), 26, 50)
+	if a.ralentiza_frames > 0 and not a.ralentiza_al_usar:
+		aplicar_lentitud(a.ralentiza_frames, a.ralentiza_factor)
 	if a.lanza > 0.0:
 		vel.y = -a.lanza
 		en_suelo = false
@@ -535,15 +584,16 @@ func hurtboxes() -> Array[Rect2]:
 	for i in locales.size():
 		locales[i] = Rect2(locales[i].position * esc, locales[i].size * esc)
 	if estado == Estado.ATACANDO and ataque_actual and not ataque_actual.es_proyectil and frame_estado > f_startup:
-		var h := ataque_actual.hitbox
-		locales.append(Rect2(h.position.x, h.position.y + 4, h.size.x * 0.8, maxf(h.size.y - 8, 6)))
+		var h := ataque_golpe().hitbox
+		if h.has_area():
+			locales.append(Rect2(h.position.x, h.position.y + 4, h.size.x * 0.8, maxf(h.size.y - 8, 6)))
 	for c in locales:
 		res.append(a_mundo(c))
 	return res
 
 
 func hitbox_mundo() -> Rect2:
-	return a_mundo(ataque_actual.hitbox)
+	return a_mundo(ataque_golpe().hitbox)
 
 
 # ------------------------------------------------------------------ dibujo
@@ -607,7 +657,7 @@ func _dibujar_extras() -> void:
 		elif en_activo():
 			_dibujar_rayo(h)
 	# Flash de cámara (ataques que ralentizan): un destello en la zona que pega.
-	if estado == Estado.ATACANDO and ataque_actual and ataque_actual.ralentiza_frames > 0 and en_activo():
+	if estado == Estado.ATACANDO and ataque_actual and ataque_actual.ralentiza_frames > 0 and not ataque_actual.ralentiza_al_usar and en_activo():
 		var hb := ataque_actual.hitbox
 		var c := hb.get_center()
 		var t := float(frame_estado - f_startup) / maxf(1.0, f_active)
@@ -658,6 +708,7 @@ func _frame(nombre: String, i := 0) -> Texture2D:
 
 ## Dibuja el personaje con sus sprites (4 frames por animación).
 func _dibujar_sprite() -> void:
+	var espejar := false  # dibujar de espaldas (moonwalk)
 	var anim := "idle"
 	var idx := int(frame_estado / 10.0) % 4
 	var tinte := Color.WHITE
@@ -703,8 +754,28 @@ func _dibujar_sprite() -> void:
 		Estado.ATACANDO:
 			anim = _anim_de_ataque()
 			idx = _frame_ataque(anim)
+			var at := ataque_actual
+			if at and at.anim_activo != "" and en_activo():
+				espejar = at.anim_activo_de_espaldas
+			if at and at.anim_activo != "":
+				# Preparación: la tira del ataque hacia adelante; activo: la tira que
+				# se repite (caparazón, moonwalk); recuperación: la tira al revés.
+				var f := frame_estado
+				if f <= f_startup:
+					idx = clampi(int(float(f) / maxf(1.0, f_startup) * 4.0), 0, 3)
+				elif f <= f_startup + f_active:
+					anim = at.anim_activo
+					idx = int((f - f_startup) / 6.0) % 4
+				else:
+					idx = clampi(3 - int(float(f - f_startup - f_active) / maxf(1.0, f_recovery) * 4.0), 0, 3)
+			elif at and at.secuencia.size() > 0 and en_activo() and sec_idx >= 0:
+				# Combo encadenado: cada golpe con su propio dibujo.
+				var sub := ataque_golpe()
+				anim = ANIM_DE_POSE.get(sub.pose, "punch")
+				var t := (frame_estado - f_startup - 1) % maxi(1, at.intervalo_golpes)
+				idx = 1 if t < at.intervalo_golpes / 2.0 else 2
 			# Golpe bajo: la preparación con la pose de agachado, así no "se para".
-			if ataque_actual and ataque_actual.agachado and frame_estado <= f_startup:
+			if at and at.agachado and at.anim_activo == "" and frame_estado <= f_startup:
 				anim = "crouch"
 				idx = 1
 	if lentitud_frames > 0:
@@ -715,7 +786,7 @@ func _dibujar_sprite() -> void:
 	if tex == null:
 		return
 	var e := datos.sprite_escala
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(e, e))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(-e if espejar else e, e))
 	draw_texture(tex, -datos.sprite_pies, tinte)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
@@ -752,10 +823,10 @@ func _frame_ataque(anim: String) -> int:
 			return 1
 		return 0
 	if f <= fin_activo:
-		if anim == "ulti":
-			return 1 + int((f - f_startup) / 4.0) % 2  # ráfaga de piñas
 		if lanza:
 			return 2
+		if anim == "ulti":
+			return 1 + int((f - f_startup) / 4.0) % 2  # ráfaga de piñas
 		return 1 if (f - f_startup) <= f_active / 2.0 else 2
 	var r := f - fin_activo
 	if anim == "grab" and r < f_recovery / 2.0:

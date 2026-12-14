@@ -26,16 +26,16 @@ El Jugador 2 tiene un mapeo provisorio (I J K L + numpad 1-6) hasta que se dise�
 Un ataque puede tener su sonido propio con `sonido` (al lanzarlo) y `sonido_impacto` (al pegar); si están vacíos usa los genéricos.
 
 ## Flujo
-Menú → JUGAR → selección de personaje → pelea (J1 vs bot con el Genérico).
+Menú → JUGAR → selección de personaje → pelea (J1 vs bot quieto).
 En la selección: flechas para mover, A o Enter para elegir, Esc para volver.
-- Fila 1: el equipo de Tecnolar (Gonza, Franco, Elias, Fede, Ian, El Psico, Katana, Mateo, Gabriel, Tizi). Solo Gonza está libre.
-- Fila 2: el Genérico (lo usa el bot) y lugares vacíos.
+- Fila 1: el equipo de Tecnolar (Gonza, Franco, Elias, Ian, Fede, El Psico, Katana, Mateo, Gabriel, Tizi). Libres: Gonza, Franco, Elias e Ian. El bot es el siguiente libre después del tuyo (Gonza → Franco → Elias → Ian → Gonza).
+- Fila 2: el Genérico (bloqueado) y lugares vacíos.
 - Stats (1-10): Defensa, Ataque, Velocidad y Rango. Los personajes programados las calculan solas (`CharacterData`); el resto usa los valores de diseño de `EQUIPO` en `scripts/ui/seleccion_personaje.gd`.
 - Íconos de la grilla: `icons/<id>.png` (120×160). Si falta, usa un `icons/bloqueado_NN.png`.
 
 ## Dónde está cada cosa
 - `scripts/ui/`: menú principal y selección de personaje.
-- `scripts/personajes/generico.gd`: **números del personaje** (vida, velocidades, daño y frames de cada ataque). Para balancear, se toca acá.
+- `scripts/personajes/<nombre>.gd` (gonza, franco, elias, ian, generico): **números de cada personaje** (vida, velocidades, daño y frames de cada ataque). Para balancear, se toca acá.
 - `scripts/data/`: fichas de personaje (`CharacterData`) y de ataque (`AttackData`).
 - `scripts/control/`: controladores (jugador, bot). El luchador no sabe quién lo maneja.
 - `scripts/pelea/luchador.gd`: máquina de estados, carga, bloqueo, hurtboxes y dibujo del luchador.
@@ -45,7 +45,7 @@ En la selección: flechas para mover, A o Enter para elegir, Esc para volver.
 
 ## Personajes con sprites
 - Cada personaje con dibujo tiene `personajes/<Nombre>/sprites/<animación>.png`: tiras de 4 frames de 560×400, fondo transparente, pies en (280, 380) y 300 px de alto parado.
-- Animaciones: idle, walk, jump, crouch, block, punch, kick, low_kick, jump_punch, jump_kick, grab, hit, ko, victory, especial_1, especial_2, proyectil, ulti.
+- Animaciones: idle, walk, jump, crouch, block, punch, kick, low_kick, jump_punch, jump_kick, grab, hit, ko, victory, especial_1, especial_2, proyectil, ulti. Extras: rayo (Franco), caparazon (Elias), moonwalk y moto (Ian).
 - Las hojas originales (JPEG con fondo magenta) quedan en `personajes/<Nombre>/`; las tiras se generan a partir de ellas.
 - Los golpes cargados usan la misma animación que el normal. Caminar para atrás es la caminata al revés.
 
@@ -54,5 +54,13 @@ Los ataques 6 a 9 (agarre, especial 1, especial 2 y ulti) siempre dicen algo: `d
 
 ## Doble salto
 `saltos_extra = 1` en el CharacterData. El segundo salto es más corto (70% del normal, o `fuerza_doble_salto`).
-Lo van a tener: Franco, Fede, Ian, Katana, Mateo y Tizi (marcado en `EQUIPO`). Gonza no, y salta más bajo que el resto.
+Lo tienen Franco e Ian; lo van a tener: Fede, Katana, Mateo y Tizi (marcado en `EQUIPO`). Gonza no, y salta más bajo que el resto.
 
+
+## Mecánicas especiales (opciones de `AttackData`)
+- `cruza_lado`: agarre que deja al rival del otro lado (Elias).
+- `proyectil_tipo`: "recto", "arco" (pollos de Ian, con `proyectil_cantidad`, `proyectil_vy` y `proyectil_gravedad`), "cae" (factura de Elias: marca el piso y cae sobre el rival después de `proyectil_espera`) o "vehiculo" (moto de Ian: cruza toda la pantalla).
+- `armadura` e `inmune_proyectiles`: el caparazón de Elias aguanta un golpe y los proyectiles lo atraviesan.
+- `anim_activo`: tira que se repite mientras el ataque está activo (caparazon, moonwalk).
+- `secuencia`: combo encadenado (ulti de Elias: piña, piña, patada, piña). Si el primero conecta, el resto entra seguro.
+- `ralentiza_al_usar`: pone lento al rival apenas se usa, sin pegarle (moonwalk de Ian).

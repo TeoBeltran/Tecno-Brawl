@@ -67,12 +67,17 @@ func stat_defensa() -> float:
 
 func stat_ataque() -> float:
 	var ids := ["pina", "patada", "especial_1", "especial_2"]
+	# Los ataques que no pegan (por ejemplo el moonwalk de Ian) no cuentan.
 	var total := 0.0
+	var n := 0
 	for id: String in ids:
 		var a := ataque(id)
-		if a:
+		if a and a.danio > 0.0:
 			total += a.danio
-	return clampf(total / ids.size() / 70.0 * 5.0, 1.0, 10.0)
+			n += 1
+	if n == 0:
+		return 1.0
+	return clampf(total / n / 70.0 * 5.0, 1.0, 10.0)
 
 
 func stat_velocidad() -> float:
