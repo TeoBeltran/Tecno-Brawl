@@ -31,7 +31,7 @@ func _draw() -> void:
 		_texto("¡ULTI!", x, 330, 72, Color(1.0, 0.85, 0.2))
 		_texto(pelea.ulti_de.datos.ataque("ulti").nombre.to_upper(), x, 380, 30, Color.WHITE)
 	_texto("Esc: pausa    ·    F1: ver hitboxes", CENTRO, 708, 14, Color(1, 1, 1, 0.45), 3)
-	if pelea.pausado:
+	if pelea.pausado and not pelea.viendo_controles:
 		_dibujar_pausa()
 
 
@@ -128,8 +128,8 @@ func _dibujar_pausa() -> void:
 	for k in Pelea.OPCIONES_PAUSA.size():
 		var elegida := k == pelea.opcion_pausa
 		var t := (">  %s  <" if elegida else "%s") % Pelea.OPCIONES_PAUSA[k]
-		_texto(t, CENTRO, 340 + k * 56, 34, Color(1.0, 0.85, 0.2) if elegida else Color(0.8, 0.8, 0.85))
-	_texto("W/S o flechas para elegir · Enter o F para aceptar · Esc para volver", CENTRO, 560, 18, Color(1, 1, 1, 0.6), 3)
+		_texto(t, CENTRO, 330 + k * 56, 34, Color(1.0, 0.85, 0.2) if elegida else Color(0.8, 0.8, 0.85))
+	_texto("↑ ↓ para elegir · Enter o A para aceptar · Esc para volver", CENTRO, 580, 18, Color(1, 1, 1, 0.6), 3)
 
 
 func _texto(t: String, cx: float, y: float, tam: int, col: Color, borde := 6) -> void:

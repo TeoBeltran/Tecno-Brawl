@@ -8,7 +8,9 @@ var derecha := false
 var arriba := false
 var abajo := false
 var bloqueo := false
+## Arriba apretado justo en este frame (para el doble salto).
+var arriba_presionado := false
 var pina := false
 var patada := false
-## Botones apretados justo en este frame: "pina", "patada", "especial_1", "especial_2".
+## Botones apretados justo en este frame: "pina", "patada", "especial_1", "especial_2", "ulti".
 var presionados: Array[String] = []

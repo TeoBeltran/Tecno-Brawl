@@ -4,16 +4,19 @@ extends Node
 ## Todas las acciones tienen prefijo por jugador (p1_..., p2_...), así sumar
 ## multijugador local es solo cambiar el controlador del segundo luchador.
 
+## J1: flechas para moverse y la mano izquierda en Q W E / A S D.
+##   A piña · S patada · D bloqueo · Q especial 1 · W especial 2 · E ulti
+## J2: provisorio (se rediseña cuando haya 2 jugadores): I J K L + numpad.
 const TECLAS := {
 	1: {
-		"izquierda": KEY_A, "derecha": KEY_D, "arriba": KEY_W, "abajo": KEY_S,
-		"pina": KEY_F, "patada": KEY_G, "bloqueo": KEY_H,
-		"especial_1": KEY_R, "especial_2": KEY_T,
+		"izquierda": KEY_LEFT, "derecha": KEY_RIGHT, "arriba": KEY_UP, "abajo": KEY_DOWN,
+		"pina": KEY_A, "patada": KEY_S, "bloqueo": KEY_D,
+		"especial_1": KEY_Q, "especial_2": KEY_W, "ulti": KEY_E,
 	},
 	2: {
-		"izquierda": KEY_LEFT, "derecha": KEY_RIGHT, "arriba": KEY_UP, "abajo": KEY_DOWN,
+		"izquierda": KEY_J, "derecha": KEY_L, "arriba": KEY_I, "abajo": KEY_K,
 		"pina": KEY_KP_1, "patada": KEY_KP_2, "bloqueo": KEY_KP_3,
-		"especial_1": KEY_KP_4, "especial_2": KEY_KP_5,
+		"especial_1": KEY_KP_4, "especial_2": KEY_KP_5, "ulti": KEY_KP_6,
 	},
 }
 
@@ -22,7 +25,7 @@ const BOTONES_JOYSTICK := {
 	"izquierda": JOY_BUTTON_DPAD_LEFT, "derecha": JOY_BUTTON_DPAD_RIGHT,
 	"arriba": JOY_BUTTON_DPAD_UP, "abajo": JOY_BUTTON_DPAD_DOWN,
 	"pina": JOY_BUTTON_X, "patada": JOY_BUTTON_A, "bloqueo": JOY_BUTTON_RIGHT_SHOULDER,
-	"especial_1": JOY_BUTTON_Y, "especial_2": JOY_BUTTON_B,
+	"especial_1": JOY_BUTTON_Y, "especial_2": JOY_BUTTON_B, "ulti": JOY_BUTTON_LEFT_SHOULDER,
 }
 
 const EJES_JOYSTICK := {

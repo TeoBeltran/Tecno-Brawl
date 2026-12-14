@@ -9,12 +9,28 @@ extends Resource
 ## Divide los frames de cada ataque (1.2 = pega un 20% más rápido).
 @export var velocidad_ataque: float = 1.0
 @export var fuerza_salto: float = 17.0
+## Saltos extra en el aire (1 = doble salto).
+@export var saltos_extra: int = 0
+## Fuerza del salto en el aire. Si es 0, usa el 70% del salto normal.
+@export var fuerza_doble_salto: float = 0.0
+## Agranda o achica las cajas del cuerpo (hurtboxes) y el empuje.
+## (1, 1) = el tamaño del Genérico.
+@export var escala_hurtbox: Vector2 = Vector2.ONE
 @export var color_p1: Color = Color(0.25, 0.55, 1.0)
 @export var color_p2: Color = Color(0.95, 0.3, 0.3)
 ## Frames que hay que mantener el botón para que el golpe salga cargado.
 @export var frames_umbral_carga: int = 20
 ## Al llegar a este tope el golpe cargado sale solo.
 @export var frames_carga_max: int = 75
+## Sprites opcionales. Si está vacío, el luchador se dibuja con el muñeco de código.
+## nombre de animación -> Array de Texture2D (mirando a la derecha). Ver cargar_tiras().
+@export var sprites: Dictionary = {}
+## Punto de los pies dentro de cada frame (en píxeles del PNG).
+@export var sprite_pies: Vector2 = Vector2.ZERO
+## Escala con la que se dibujan los frames en la pelea.
+@export var sprite_escala: float = 1.0
+## Centro del proyectil dentro de su frame (tira "proyectil").
+@export var sprite_centro_proyectil: Vector2 = Vector2.ZERO
 ## id -> AttackData. Ids: pina, pina_cargada, patada, patada_cargada,
 ## patada_baja, agarre, especial_1, especial_2, ulti.
 @export var ataques: Dictionary = {}
@@ -22,6 +38,25 @@ extends Resource
 
 func ataque(id: String) -> AttackData:
 	return ataques.get(id) as AttackData
+
+
+## Carga tiras horizontales (una por animación, frames del mismo tamaño) y las
+## corta en frames. Devuelve nombre -> Array de AtlasTexture. Las que no existen se saltean.
+static func cargar_tiras(carpeta: String, nombres: Array, ancho: int, alto: int, cuadros := 4) -> Dictionary:
+	var res := {}
+	for n: String in nombres:
+		var ruta := carpeta + n + ".png"
+		if not ResourceLoader.exists(ruta):
+			continue
+		var tex := load(ruta) as Texture2D
+		var lista: Array = []
+		for i in cuadros:
+			var at := AtlasTexture.new()
+			at.atlas = tex
+			at.region = Rect2(i * ancho, 0, ancho, alto)
+			lista.append(at)
+		res[n] = lista
+	return res
 
 
 # --- Estadísticas para la futura pantalla de selección (escala 1 a 10) ---
@@ -42,3 +77,23 @@ func stat_ataque() -> float:
 
 func stat_velocidad() -> float:
 	return clampf((velocidad_movimiento + velocidad_ataque) / 2.0 * 5.0, 1.0, 10.0)
+
+
+## Qué tan lejos pega: sale del alcance promedio de la piña y la patada
+## (112 px = 5) y suma 1 punto si tiene algún ataque que sea proyectil.
+func stat_rango() -> float:
+	var alcance := 0.0
+	var n := 0
+	for id: String in ["pina", "patada"]:
+		var a := ataque(id)
+		if a:
+			alcance += a.hitbox.position.x + a.hitbox.size.x
+			n += 1
+	if n == 0:
+		return 1.0
+	var v := alcance / n / 112.0 * 5.0
+	for id: String in ["especial_1", "especial_2", "ulti"]:
+		var a := ataque(id)
+		if a and a.es_proyectil:
+			v += 1.0
+	return clampf(v, 1.0, 10.0)

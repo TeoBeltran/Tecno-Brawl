@@ -1,12 +1,18 @@
 class_name MenuPrincipal
 extends Control
-## Menú principal: Jugar (1P vs bot quieto) y Salir.
+## Menú principal: Jugar (1P vs bot), Controles y Salir.
 
 signal jugar
+
+var botones: Array[Button] = []
+var controles: PantallaControles
+var listo := false  # para que el foco inicial no haga sonido
+var frame_abierto := -1
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	Sonido.musica("menu")
 
 	var fondo := ColorRect.new()
 	fondo.color = Color(0.07, 0.06, 0.14)
@@ -38,29 +44,41 @@ func _ready() -> void:
 	caja.add_child(sub)
 
 	caja.add_child(_espacio(20))
-	var boton_jugar := _boton("JUGAR  (1P vs Bot)")
-	boton_jugar.pressed.connect(func() -> void: jugar.emit())
-	caja.add_child(boton_jugar)
-	var boton_salir := _boton("SALIR")
-	boton_salir.pressed.connect(func() -> void: get_tree().quit())
-	caja.add_child(boton_salir)
-	caja.add_child(_espacio(20))
+	var b_jugar := _boton("JUGAR  (1P vs Bot)", caja)
+	b_jugar.pressed.connect(func() -> void:
+		Sonido.tocar("menu_elegir")
+		jugar.emit())
+	var b_controles := _boton("CONTROLES", caja)
+	b_controles.pressed.connect(_abrir_controles)
+	var b_salir := _boton("SALIR", caja)
+	b_salir.pressed.connect(func() -> void: get_tree().quit())
+	caja.add_child(_espacio(10))
 
 	var ayuda := Label.new()
-	ayuda.text = "J1:  A/D moverse  ·  W saltar  ·  S agacharse  ·  H bloquear\nF piña  ·  G patada  (mantener = cargado)  ·  F+G agarre\nR especial 1  ·  T especial 2  ·  R+T ulti (con la barra llena)\nS+G patada baja  ·  S+H bloqueo bajo"
+	ayuda.text = "↑ ↓ elegir  ·  Enter o A aceptar"
 	ayuda.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ayuda.add_theme_font_size_override("font_size", 17)
-	ayuda.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
+	ayuda.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
 	caja.add_child(ayuda)
 
-	boton_jugar.grab_focus.call_deferred()
+	controles = PantallaControles.new()
+	controles.visible = false
+	add_child(controles)
+
+	b_jugar.grab_focus.call_deferred()
+	set_deferred("listo", true)
 
 
-func _boton(texto: String) -> Button:
+func _boton(texto: String, caja: Container) -> Button:
 	var b := Button.new()
 	b.text = texto
 	b.custom_minimum_size = Vector2(380, 60)
 	b.add_theme_font_size_override("font_size", 26)
+	b.focus_entered.connect(func() -> void:
+		if listo:
+			Sonido.tocar("menu_mover"))
+	caja.add_child(b)
+	botones.append(b)
 	return b
 
 
@@ -70,8 +88,28 @@ func _espacio(alto: float) -> Control:
 	return c
 
 
+func _abrir_controles() -> void:
+	Sonido.tocar("menu_elegir")
+	controles.visible = true
+	controles.queue_redraw()
+	frame_abierto = Engine.get_process_frames()
+	# Sin foco, Enter no vuelve a apretar un botón mientras se ven los controles.
+	get_viewport().gui_release_focus()
+	set_process(true)
+
+
+func _process(_delta: float) -> void:
+	# (la misma tecla que la abrió no la cierra en el mismo frame)
+	if controles.visible and Engine.get_process_frames() > frame_abierto and PantallaControles.quiere_cerrar():
+		controles.visible = false
+		Sonido.tocar("menu_volver")
+		botones[1].grab_focus.call_deferred()
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	# Enter también funciona con la tecla de piña del J1.
+	if controles.visible:
+		return
+	# La tecla de piña del J1 (A) también acepta.
 	if event.is_action_pressed("p1_pina"):
 		var foco := get_viewport().gui_get_focus_owner()
 		if foco is Button:

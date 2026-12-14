@@ -46,6 +46,20 @@ var stun := 0
 var bloqueo_bajo := false
 var flash := 0
 var combo_recibido := 0
+var saltos_restantes := 0
+var festejando := false
+var frames_festejo := 0
+var frames_ko_suelo := 0
+## Ralentización (por ejemplo, la cámara de Franco).
+var lentitud_frames := 0
+var lentitud_factor := 1.0
+
+## Qué animación de sprite usa cada "pose" de ataque.
+const ANIM_DE_POSE := {
+	"pina": "punch", "patada": "kick", "patada_baja": "low_kick",
+	"pina_aire": "jump_punch", "patada_aire": "jump_kick", "agarre": "grab",
+	"embestida": "especial_1", "lanzar": "especial_2", "ulti": "ulti",
+}
 
 
 func configurar(d: CharacterData, j: int, c: Controlador) -> void:
@@ -71,7 +85,28 @@ func reiniciar(x: float, mirar: int) -> void:
 	stun = 0
 	flash = 0
 	combo_recibido = 0
+	saltos_restantes = 0
+	festejando = false
+	frames_festejo = 0
+	frames_ko_suelo = 0
+	lentitud_frames = 0
+	lentitud_factor = 1.0
 	queue_redraw()
+
+
+## Pose de victoria (la Pelea la activa al ganador del round).
+func festejar() -> void:
+	festejando = true
+	frames_festejo = 0
+
+
+## Altura del cuerpo parado (para ubicar el globo de diálogo).
+func alto() -> float:
+	return 172.0 * datos.escala_hurtbox.y
+
+
+func ancho_empuje() -> float:
+	return ANCHO_EMPUJE * datos.escala_hurtbox.x
 
 
 # ------------------------------------------------------------------ input
@@ -102,6 +137,14 @@ func tick() -> void:
 	frame_estado += 1
 	if flash > 0:
 		flash -= 1
+	if festejando:
+		frames_festejo += 1
+	if estado == Estado.KO and en_suelo:
+		frames_ko_suelo += 1
+	if lentitud_frames > 0:
+		lentitud_frames -= 1
+		if lentitud_frames == 0:
+			lentitud_factor = 1.0
 	for k in cooldowns.keys():
 		if cooldowns[k] > 0:
 			cooldowns[k] -= 1
@@ -134,18 +177,21 @@ func _cambiar(e: Estado, forzar := false) -> void:
 
 
 func _volver_neutral() -> void:
+	var venia_agachado := esta_agachado()
 	ataque_actual = null
 	golpe_disponible = false
 	boton_carga = ""
 	if en_suelo:
 		_cambiar(Estado.QUIETO, true)
 		_tick_neutral()  # así un botón guardado en el buffer sale en el primer frame libre
+		if estado == Estado.AGACHADO and venia_agachado:
+			frame_estado = 4  # ya estaba abajo: sin la animación de agacharse
 	else:
 		_cambiar(Estado.SALTANDO, true)
 
 
 func _vel_caminar() -> float:
-	return VELOCIDAD_CAMINAR_BASE * datos.velocidad_movimiento
+	return VELOCIDAD_CAMINAR_BASE * datos.velocidad_movimiento * lentitud_factor
 
 
 func _mirar_al_rival() -> void:
@@ -169,12 +215,17 @@ func _tick_neutral() -> void:
 		return
 	if inp.abajo:
 		vel.x = 0.0
+		var ya_abajo := estado == Estado.BLOQUEANDO and bloqueo_bajo
 		_cambiar(Estado.AGACHADO)
+		if ya_abajo:
+			frame_estado = 4  # soltó el bloqueo bajo: ya estaba agachado
 		return
 	if inp.arriba:
 		vel.y = -datos.fuerza_salto
 		vel.x = dir_x * _vel_caminar() * 1.1
 		en_suelo = false
+		saltos_restantes = datos.saltos_extra
+		Sonido.tocar("salto")
 		_cambiar(Estado.SALTANDO, true)
 		return
 	if dir_x != 0:
@@ -190,6 +241,16 @@ func _tick_aire() -> void:
 	if en_suelo:
 		_volver_neutral()
 		return
+	# Doble salto: solo algunos personajes, y es más cortito que el normal.
+	if inp.arriba_presionado and saltos_restantes > 0:
+		saltos_restantes -= 1
+		var dir_x := int(inp.derecha) - int(inp.izquierda)
+		var fuerza := datos.fuerza_doble_salto if datos.fuerza_doble_salto > 0.0 else datos.fuerza_salto * 0.7
+		vel.y = -fuerza
+		vel.x = dir_x * _vel_caminar() * 1.1
+		Sonido.tocar("salto", 1.25)
+		_cambiar(Estado.SALTANDO, true)
+		return
 	_intentar_acciones(true)
 
 
@@ -199,14 +260,17 @@ func _intentar_acciones(en_aire: bool) -> bool:
 	# los dos especiales juntos (= ulti).
 	var e1 := _edad("especial_1")
 	var e2 := _edad("especial_2")
+	# Ulti: con su botón (E) o con los dos especiales juntos. Solo con la barra llena.
+	if not en_aire and _edad("ulti") >= 0:
+		buffer.erase("ulti")
+		if medidor >= MEDIDOR_MAX:
+			_lanzar_ulti()
+			return true
 	if not en_aire and (e1 >= 0 or e2 >= 0):
 		if e1 >= 0 and e2 >= 0 and medidor >= MEDIDOR_MAX:
 			buffer.erase("especial_1")
 			buffer.erase("especial_2")
-			medidor = 0.0
-			_iniciar_ataque(datos.ataque("ulti"))
-			if pelea:
-				pelea.anunciar_ulti(self)
+			_lanzar_ulti()
 			return true
 		if e1 >= 2 or (e1 >= 0 and e2 >= 0):
 			buffer.erase("especial_1")
@@ -232,9 +296,13 @@ func _intentar_acciones(en_aire: bool) -> bool:
 	if en_aire:
 		var id := "pina" if ep >= 0 else "patada"
 		buffer.erase(id)
-		_iniciar_ataque(datos.ataque(id))
+		# Si el personaje tiene versión aérea (pina_aire / patada_aire), usa esa.
+		var aereo := datos.ataque(id + "_aire")
+		_iniciar_ataque(aereo if aereo else datos.ataque(id))
 		return true
-	if ek >= 0 and inp.abajo:
+	# Agachado, piña o patada hacen el golpe bajo: así no se para de golpe.
+	if inp.abajo:
+		buffer.erase("pina")
 		buffer.erase("patada")
 		_iniciar_ataque(datos.ataque("patada_baja"))
 		return true
@@ -243,6 +311,13 @@ func _intentar_acciones(en_aire: bool) -> bool:
 	vel.x = 0.0
 	_cambiar(Estado.CARGANDO, true)
 	return true
+
+
+func _lanzar_ulti() -> void:
+	medidor = 0.0
+	_iniciar_ataque(datos.ataque("ulti"))
+	if pelea:
+		pelea.anunciar_ulti(self)
 
 
 func _tick_carga() -> void:
@@ -267,7 +342,7 @@ func _iniciar_ataque(a: AttackData) -> void:
 	if a == null:
 		return
 	ataque_actual = a
-	var va := datos.velocidad_ataque
+	var va := datos.velocidad_ataque * lentitud_factor
 	f_startup = maxi(1, roundi(a.startup / va))
 	f_active = maxi(1, roundi(a.active / va))
 	f_recovery = maxi(1, roundi(a.recovery / va))
@@ -280,7 +355,26 @@ func _iniciar_ataque(a: AttackData) -> void:
 		cooldowns[a.id] = a.cooldown
 	if en_suelo and a.dash_velocidad == 0.0:
 		vel.x = 0.0
+	_sonido_al_lanzar(a)
+	if not a.dialogos.is_empty() and pelea:
+		var extra := 45 if a.id == "ulti" else 0  # la ulti congela la pantalla
+		pelea.efectos.dialogo(self, String(a.dialogos.pick_random()), 80 + extra)
 	_cambiar(Estado.ATACANDO, true)
+
+
+## Sonido al lanzar: el propio del ataque o el genérico según el tipo.
+## (El de la ulti suena en Pelea.anunciar_ulti y el del proyectil al salir.)
+func _sonido_al_lanzar(a: AttackData) -> void:
+	if a.sonido != "":
+		Sonido.tocar(a.sonido)
+	elif a.id == "ulti" or a.es_proyectil:
+		return
+	elif a.id.begins_with("especial"):
+		Sonido.tocar("especial")
+	elif a.id.ends_with("_cargada") or a.es_agarre:
+		Sonido.tocar("golpe_fuerte_aire")
+	else:
+		Sonido.tocar("golpe_aire")
 
 
 func en_activo() -> bool:
@@ -295,6 +389,10 @@ func _tick_ataque() -> void:
 	elif en_suelo:
 		vel.x = move_toward(vel.x, 0.0, 1.5)
 
+	if f == f_startup + 1 and a.es_rayo:
+		Sonido.tocar("rayo")
+		if pelea:
+			pelea.temblar(f_active, 7.0)
 	if f == f_startup + 1:
 		if a.es_proyectil:
 			if pelea:
@@ -339,11 +437,14 @@ func _aterrizar() -> void:
 	match estado:
 		Estado.SALTANDO, Estado.ATACANDO:
 			vel.x = 0.0
+			Sonido.tocar("aterrizaje")
 			_volver_neutral()
 		Estado.KO:
 			vel.x *= 0.5
+			Sonido.tocar("caida", 0.8)
 		Estado.HITSTUN:
 			vel.x *= 0.6
+			Sonido.tocar("caida")
 
 
 # ------------------------------------------------------------------ recibir
@@ -363,6 +464,11 @@ func recibir_golpe(a: AttackData, dir: int) -> void:
 		return
 	stun = a.hitstun
 	vel.x = dir * a.empuje
+	if a.ralentiza_frames > 0:
+		lentitud_frames = a.ralentiza_frames
+		lentitud_factor = a.ralentiza_factor
+		if pelea:
+			pelea.efectos.texto("¡LENTO!", position + Vector2(0, -alto() - 50), Color(0.75, 0.55, 1.0), 26, 50)
 	if a.lanza > 0.0:
 		vel.y = -a.lanza
 		en_suelo = false
@@ -425,6 +531,9 @@ func hurtboxes() -> Array[Rect2]:
 		locales.append(Rect2(-32, -130, 64, 66))
 		locales.append(Rect2(-30, -64, 60, 64))
 	# La extremidad estirada también se puede golpear (para castigar golpes que fallan).
+	var esc := datos.escala_hurtbox
+	for i in locales.size():
+		locales[i] = Rect2(locales[i].position * esc, locales[i].size * esc)
 	if estado == Estado.ATACANDO and ataque_actual and not ataque_actual.es_proyectil and frame_estado > f_startup:
 		var h := ataque_actual.hitbox
 		locales.append(Rect2(h.position.x, h.position.y + 4, h.size.x * 0.8, maxf(h.size.y - 8, 6)))
@@ -443,7 +552,10 @@ func hitbox_mundo() -> Rect2:
 func _color() -> Color:
 	if flash > 0 and flash % 2 == 0:
 		return Color.WHITE
-	return datos.color_p1 if jugador == 1 else datos.color_p2
+	var c := datos.color_p1 if jugador == 1 else datos.color_p2
+	if lentitud_frames > 0:
+		c = c.lerp(Color(0.6, 0.4, 1.0), 0.45)
+	return c
 
 
 func _draw() -> void:
@@ -467,11 +579,190 @@ func _draw() -> void:
 	if estado == Estado.ATACANDO and ataque_actual and ataque_actual.id == "ulti":
 		draw_circle(Vector2(0, -90), 85.0, Color(1.0, 0.9, 0.3, 0.25))
 
+	if not datos.sprites.is_empty():
+		_dibujar_sprite()
+		_dibujar_extras()
+		return
+
 	var p := _pose()
 	if estado == Estado.KO and en_suelo:
 		draw_set_transform(Vector2(0, -22), -PI / 2.0, Vector2.ONE)
 	_dibujar_figura(p, c, oscuro)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_dibujar_extras()
+
+
+## Cosas que se dibujan encima del personaje: carga y rayo de la ulti, y el
+## relojito cuando está ralentizado.
+func _dibujar_extras() -> void:
+	if estado == Estado.ATACANDO and ataque_actual and ataque_actual.es_rayo:
+		var h := ataque_actual.hitbox
+		var boca := Vector2(h.position.x, h.position.y + h.size.y / 2.0)
+		if frame_estado <= f_startup:
+			# cargando: una bola de energía que crece
+			var t := float(frame_estado) / maxf(1.0, f_startup)
+			var pulso := 0.5 + 0.5 * sin(frame_estado * 0.6)
+			draw_circle(boca, 8.0 + 26.0 * t + pulso * 4.0, Color(1.0, 0.85, 0.3, 0.35))
+			draw_circle(boca, 4.0 + 12.0 * t, Color(1.0, 1.0, 0.85, 0.9))
+		elif en_activo():
+			_dibujar_rayo(h)
+	# Flash de cámara (ataques que ralentizan): un destello en la zona que pega.
+	if estado == Estado.ATACANDO and ataque_actual and ataque_actual.ralentiza_frames > 0 and en_activo():
+		var hb := ataque_actual.hitbox
+		var c := hb.get_center()
+		var t := float(frame_estado - f_startup) / maxf(1.0, f_active)
+		draw_set_transform(c, 0.0, Vector2(1.0, 0.7))
+		draw_circle(Vector2.ZERO, hb.size.x * 0.55 * (0.6 + t * 0.4), Color(1, 1, 1, 0.35 * (1.0 - t * 0.5)))
+		draw_circle(Vector2.ZERO, hb.size.x * 0.25, Color(1, 1, 1, 0.85 * (1.0 - t * 0.6)))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if lentitud_frames > 0:
+		var c := Vector2(0, -alto() - 18)
+		draw_circle(c, 11.0, Color(0.25, 0.15, 0.45))
+		draw_arc(c, 11.0, 0, TAU, 24, Color(0.8, 0.6, 1.0), 2.5)
+		var vuelta := float(lentitud_frames) / 60.0 * TAU
+		draw_line(c, c + Vector2(0, -7), Color.WHITE, 2.0)
+		draw_line(c, c + Vector2(sin(vuelta), -cos(vuelta)) * 8.0, Color.WHITE, 2.0)
+
+
+## El rayo de la ulti: a lo largo de toda la hitbox. Si el personaje tiene la
+## tira "rayo", la repite; si no, lo dibuja con rectángulos de luz.
+func _dibujar_rayo(h: Rect2) -> void:
+	var pulso := 0.85 + 0.15 * sin(frame_estado * 1.3)
+	var centro_y := h.position.y + h.size.y / 2.0
+	var tiras: Array = datos.sprites.get("rayo", [])
+	if not tiras.is_empty():
+		var tex := tiras[int(frame_estado / 3.0) % tiras.size()] as Texture2D
+		var e := datos.sprite_escala
+		var ancho := tex.get_width() * e
+		var alto_t := tex.get_height() * e * pulso
+		var x := h.position.x
+		while x < h.position.x + h.size.x:
+			draw_texture_rect(tex, Rect2(x, centro_y - alto_t / 2.0, ancho, alto_t), false)
+			x += ancho
+		return
+	var alto_r := h.size.y * pulso
+	draw_rect(Rect2(h.position.x, centro_y - alto_r * 0.75, h.size.x, alto_r * 1.5), Color(1.0, 0.75, 0.2, 0.25))
+	draw_rect(Rect2(h.position.x, centro_y - alto_r / 2.0, h.size.x, alto_r), Color(1.0, 0.85, 0.35, 0.75))
+	draw_rect(Rect2(h.position.x, centro_y - alto_r * 0.2, h.size.x, alto_r * 0.4), Color(1.0, 1.0, 0.9, 1.0))
+
+
+## Frame i de una animación; si el personaje no la tiene, usa "idle".
+func _frame(nombre: String, i := 0) -> Texture2D:
+	var lista: Array = datos.sprites.get(nombre, [])
+	if lista.is_empty():
+		lista = datos.sprites.get("idle", [])
+	if lista.is_empty():
+		return null
+	return lista[i % lista.size()] as Texture2D
+
+
+## Dibuja el personaje con sus sprites (4 frames por animación).
+func _dibujar_sprite() -> void:
+	var anim := "idle"
+	var idx := int(frame_estado / 10.0) % 4
+	var tinte := Color.WHITE
+	match estado:
+		Estado.QUIETO:
+			if festejando:
+				anim = "victory"
+				idx = mini(3, int(frames_festejo / 14.0))
+		Estado.CAMINANDO:
+			anim = "walk"
+			idx = int(frame_estado / 8.0) % 4
+			if vel.x * mirando < 0.0:  # caminando para atrás: la caminata al revés
+				idx = 3 - idx
+		Estado.SALTANDO:
+			anim = "jump"
+			if frame_estado <= 3 and vel.y < 0.0:
+				idx = 0
+			elif vel.y < -5.0:
+				idx = 1
+			elif vel.y > 0.0 and position.y > SUELO_Y - 45.0:
+				idx = 3
+			else:
+				idx = 2
+		Estado.AGACHADO:
+			anim = "crouch"
+			idx = 0 if frame_estado < 4 else 1 + int(frame_estado / 12.0) % 3
+		Estado.BLOQUEANDO, Estado.BLOCKSTUN:
+			anim = "block"
+			var golpeado := 1 if estado == Estado.BLOCKSTUN else 0
+			idx = (2 if bloqueo_bajo else 0) + golpeado
+		Estado.CARGANDO:
+			anim = "kick" if boton_carga == "patada" else "punch"
+			idx = 0
+		Estado.HITSTUN:
+			anim = "hit"
+			idx = clampi(int(float(frame_estado) / maxf(1.0, stun) * 4.0), 0, 3)
+		Estado.KO:
+			anim = "ko"
+			if not en_suelo:
+				idx = 0 if vel.y < 0.0 else 1
+			else:
+				idx = 2 if frames_ko_suelo < 10 else 3
+		Estado.ATACANDO:
+			anim = _anim_de_ataque()
+			idx = _frame_ataque(anim)
+			# Golpe bajo: la preparación con la pose de agachado, así no "se para".
+			if ataque_actual and ataque_actual.agachado and frame_estado <= f_startup:
+				anim = "crouch"
+				idx = 1
+	if lentitud_frames > 0:
+		tinte = Color(0.75, 0.6, 1.0)
+	if flash > 0 and flash % 2 == 0:
+		tinte = Color(1.0, 0.45, 0.45)
+	var tex := _frame(anim, idx)
+	if tex == null:
+		return
+	var e := datos.sprite_escala
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(e, e))
+	draw_texture(tex, -datos.sprite_pies, tinte)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Especiales y ulti usan su propia tira (especial_1, especial_2, ulti);
+## el resto, la de su pose (pina -> punch, patada -> kick, ...).
+func _anim_de_ataque() -> String:
+	if ataque_actual == null:
+		return "punch"
+	var id := ataque_actual.id
+	if id.begins_with("especial") or id == "ulti":
+		return id
+	return ANIM_DE_POSE.get(ataque_actual.pose, "punch")
+
+
+## Qué frame (0-3) de la animación del ataque corresponde a este momento.
+## Preparación = 0, golpe = 1 y 2, recuperación = 3 (con algunos casos especiales).
+func _frame_ataque(anim: String) -> int:
+	var f := frame_estado
+	var fin_activo := f_startup + f_active
+	var a := ataque_actual
+	# Rayo (ulti de Franco): 0-1 cargando, 2-3 disparando, después vuelve a 0.
+	if a.es_rayo:
+		if f <= f_startup:
+			return 0 if f <= f_startup / 2.0 else 1
+		if f <= fin_activo:
+			return 2 + int((f - f_startup) / 3.0) % 2
+		return 0
+	# Lanzamientos (proyectiles y la cámara): preparación en 2 tiempos y el
+	# frame del lanzamiento queda un rato más.
+	var lanza := anim == "especial_2" or a.es_proyectil
+	if f <= f_startup:
+		if lanza and f > f_startup / 2.0:
+			return 1
+		return 0
+	if f <= fin_activo:
+		if anim == "ulti":
+			return 1 + int((f - f_startup) / 4.0) % 2  # ráfaga de piñas
+		if lanza:
+			return 2
+		return 1 if (f - f_startup) <= f_active / 2.0 else 2
+	var r := f - fin_activo
+	if anim == "grab" and r < f_recovery / 2.0:
+		return 2  # levantando
+	if lanza and r < f_recovery * 0.4:
+		return 2
+	return 3
 
 
 ## Devuelve los puntos del cuerpo según el estado. Todo relativo a los pies, mirando a la derecha.

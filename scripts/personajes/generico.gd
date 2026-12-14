@@ -47,13 +47,13 @@ static func crear() -> CharacterData:
 	})
 	_agregar(d, {
 		"id": "agarre", "nombre": "Agarre", "pose": "agarre",
-		"danio": 120.0, "es_agarre": true,
+		"danio": 120.0, "es_agarre": true, "dialogos": ["¡Te tengo!"],
 		"startup": 5, "active": 3, "recovery": 26,
 		"hitstun": 36, "hitstop": 8,
 		"hitbox": Rect2(15, -145, 60, 110), "empuje": 13.0, "lanza": 10.0, "temblor": true,
 	})
 	_agregar(d, {
-		"id": "especial_1", "nombre": "Embestida", "pose": "embestida",
+		"id": "especial_1", "nombre": "Embestida", "pose": "embestida", "dialogos": ["¡Embestida!"],
 		"danio": 90.0, "chip": 0.2, "nivel": AttackData.Nivel.MEDIO,
 		"startup": 10, "active": 12, "recovery": 22,
 		"hitstun": 22, "blockstun": 14, "hitstop": 8,
@@ -61,7 +61,7 @@ static func crear() -> CharacterData:
 		"dash_velocidad": 11.0, "cooldown": 120, "medidor_al_usar": 3.0,
 	})
 	_agregar(d, {
-		"id": "especial_2", "nombre": "Bola Tecno", "pose": "lanzar",
+		"id": "especial_2", "nombre": "Bola Tecno", "pose": "lanzar", "dialogos": ["¡Bola Tecno!"],
 		"danio": 70.0, "chip": 0.2, "nivel": AttackData.Nivel.MEDIO,
 		"startup": 14, "active": 1, "recovery": 24,
 		"hitstun": 18, "blockstun": 12, "hitstop": 6, "empuje": 6.0,
@@ -70,7 +70,7 @@ static func crear() -> CharacterData:
 		"cooldown": 180, "medidor_al_usar": 3.0,
 	})
 	_agregar(d, {
-		"id": "ulti", "nombre": "Ráfaga Tecno", "pose": "ulti",
+		"id": "ulti", "nombre": "Ráfaga Tecno", "pose": "ulti", "dialogos": ["¡Ráfaga Tecno!"],
 		"danio": 60.0, "chip": 0.25, "nivel": AttackData.Nivel.MEDIO,
 		"startup": 8, "active": 36, "recovery": 30,
 		"hitstun": 22, "blockstun": 10, "hitstop": 4,

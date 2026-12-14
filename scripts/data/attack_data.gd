@@ -49,3 +49,18 @@ enum Nivel { ALTO, MEDIO, BAJO }
 @export var medidor_al_usar: float = 0.0
 ## Qué dibujo usa el luchador al hacer este ataque.
 @export var pose: String = "pina"
+## Textos que dice el personaje al usar el ataque (se elige uno al azar).
+## Los ataques 6 a 9 (agarre, especiales y ulti) siempre llevan texto.
+@export var dialogos: Array = []
+## Sonido propio al lanzar el ataque y al pegar (nombre de la tabla de Sonido).
+## Vacío = usa el genérico.
+@export var sonido: String = ""
+@export var sonido_impacto: String = ""
+
+@export_group("Efectos especiales")
+## Si pega (no bloqueado), el rival queda lento estos frames (60 = 1 segundo).
+@export var ralentiza_frames: int = 0
+## Cuánto lo frena: 0.5 = se mueve y ataca a la mitad de velocidad.
+@export var ralentiza_factor: float = 0.5
+## Rayo: se dibuja a lo largo de toda la hitbox mientras está activo.
+@export var es_rayo: bool = false

@@ -10,7 +10,7 @@ const LIMITE_IZQ := 40.0
 const LIMITE_DER := 1240.0
 const ROUNDS_PARA_GANAR := 2
 const TIEMPO_ROUND := 99
-const OPCIONES_PAUSA: Array[String] = ["Continuar", "Reiniciar pelea", "Volver al menú"]
+const OPCIONES_PAUSA: Array[String] = ["Continuar", "Controles", "Reiniciar pelea", "Volver al menú"]
 
 ## Personajes elegidos en la selección. Si vienen vacíos, se usa el Genérico.
 var datos_p1: CharacterData
@@ -30,6 +30,8 @@ var tiempo := TIEMPO_ROUND
 var frames_tiempo := 0
 
 var hitstop := 0
+## Quién ganó el round que terminó: 1, 2 o 0 (empate). Para el anunciador.
+var ganador_round := 0
 var super_freeze := 0
 var ulti_de: Luchador
 var temblor_frames := 0
@@ -42,6 +44,8 @@ var combos: Array[Dictionary] = [{"n": 0, "frames": 0}, {"n": 0, "frames": 0}]
 
 var pausado := false
 var opcion_pausa := 0
+var controles: PantallaControles
+var viendo_controles := false
 var mostrar_cajas := false
 
 
@@ -68,6 +72,7 @@ func _ready() -> void:
 	luchadores.append(p1)
 	luchadores.append(p2)
 
+	Sonido.musica("pelea")
 	efectos = CapaEfectos.new()
 	efectos.pelea = self
 	mundo.add_child(efectos)
@@ -77,6 +82,9 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.pelea = self
 	capa.add_child(hud)
+	controles = PantallaControles.new()
+	controles.visible = false
+	capa.add_child(controles)
 
 	_empezar_partida()
 
@@ -115,6 +123,7 @@ func _empezar_round() -> void:
 	_cambiar_estado(EstadoPelea.INTRO)
 	var ultimo := victorias[0] == ROUNDS_PARA_GANAR - 1 and victorias[1] == ROUNDS_PARA_GANAR - 1
 	_mostrar_mensaje("ROUND FINAL" if ultimo else "ROUND %d" % round_num, "", 65)
+	Sonido.tocar("voz_round_final" if ultimo else "voz_round_%d" % clampi(round_num, 1, 3))
 
 
 func _cambiar_estado(e: EstadoPelea) -> void:
@@ -150,6 +159,7 @@ func _physics_process(_delta: float) -> void:
 		else:
 			pausado = true
 			opcion_pausa = 0
+			Sonido.tocar("menu_abrir")
 			hud.queue_redraw()
 		return
 
@@ -178,12 +188,15 @@ func _physics_process(_delta: float) -> void:
 		EstadoPelea.INTRO:
 			if frames_estado == 70:
 				_mostrar_mensaje("¡PELEA!", "", 40)
+				Sonido.tocar("voz_pelea")
 			if frames_estado >= 85:
 				_habilitar_input(true)
 				_cambiar_estado(EstadoPelea.PELEA)
 		EstadoPelea.PELEA:
 			_tick_tiempo()
 		EstadoPelea.FIN_ROUND:
+			if frames_estado == 45:
+				_anunciar_ganador_round()
 			if frames_estado >= 150:
 				_siguiente_round()
 		EstadoPelea.FIN_PARTIDA:
@@ -223,6 +236,14 @@ func _tick_tiempo() -> void:
 		victorias[0] += 1
 	if pct2 >= pct1:
 		victorias[1] += 1
+	ganador_round = 0
+	if pct1 > pct2:
+		p1.festejar()
+		ganador_round = 1
+	elif pct2 > pct1:
+		p2.festejar()
+		ganador_round = 2
+	Sonido.tocar("voz_tiempo")
 	_terminar_round("¡TIEMPO!")
 
 
@@ -237,8 +258,16 @@ func _chequear_ko() -> void:
 		victorias[0] += 1
 	if ko1:
 		victorias[1] += 1
+	ganador_round = 0
+	if ko2 and not ko1:
+		luchadores[0].festejar()
+		ganador_round = 1
+	elif ko1 and not ko2:
+		luchadores[1].festejar()
+		ganador_round = 2
 	temblar(16, 10.0)
 	hitstop = 30
+	Sonido.tocar("ko", 0.8)
 	_terminar_round("K.O.")
 
 
@@ -246,6 +275,19 @@ func _terminar_round(texto: String) -> void:
 	_habilitar_input(false)
 	_cambiar_estado(EstadoPelea.FIN_ROUND)
 	_mostrar_mensaje(texto, "", 120)
+
+
+## El anunciador dice quién ganó el round ("Player 1... Winner!").
+## Si ganó sin recibir daño: "Flawless victory!".
+func _anunciar_ganador_round() -> void:
+	if ganador_round == 0:
+		Sonido.tocar("voz_empate_round")
+		return
+	var g := luchadores[ganador_round - 1]
+	if g.vida >= g.datos.vida_maxima:
+		Sonido.tocar("voz_perfecto")
+	else:
+		Sonido.secuencia(["voz_jugador_%d" % ganador_round, "voz_ganador"])
 
 
 func _siguiente_round() -> void:
@@ -259,6 +301,13 @@ func _siguiente_round() -> void:
 		elif gana2 and not gana1:
 			titulo = "¡GANA %s!" % nombre_jugador(2)
 		_mostrar_mensaje(titulo, "Enter: revancha    ·    Esc: menú", 999999)
+		# Desde el punto de vista del J1
+		if gana1 and not gana2:
+			Sonido.tocar("voz_ganaste")
+		elif gana2 and not gana1:
+			Sonido.tocar("voz_perdiste")
+		else:
+			Sonido.tocar("voz_empate")
 		return
 	round_num += 1
 	_empezar_round()
@@ -312,6 +361,7 @@ func _chequear_proyectiles() -> void:
 func _resolver_golpe(atacante: Luchador, defensor: Luchador, a: AttackData, punto: Vector2, dir: int) -> void:
 	if defensor.puede_bloquear(a):
 		defensor.recibir_bloqueo(a, dir)
+		Sonido.tocar("bloqueo")
 		hitstop = maxi(hitstop, maxi(3, a.hitstop - 2))
 		efectos.texto("BLOQUEO", punto, Color(0.5, 0.8, 1.0), 26, 30)
 		return
@@ -324,6 +374,12 @@ func _resolver_golpe(atacante: Luchador, defensor: Luchador, a: AttackData, punt
 	hitstop = maxi(hitstop, a.hitstop)
 	if a.temblor:
 		temblar(8, 6.0)
+	if a.sonido_impacto != "":
+		Sonido.tocar(a.sonido_impacto)
+	elif a.temblor or a.es_agarre or a.id.ends_with("_cargada"):
+		Sonido.tocar("impacto_fuerte")
+	else:
+		Sonido.tocar("impacto")
 
 	var etiqueta := "¡AGARRE!" if a.es_agarre else "¡HIT!"
 	if a.id.ends_with("_cargada"):
@@ -334,6 +390,8 @@ func _resolver_golpe(atacante: Luchador, defensor: Luchador, a: AttackData, punt
 		var c := combos[atacante.jugador - 1]
 		c.n = defensor.combo_recibido
 		c.frames = 90
+		if c.n == 3:
+			Sonido.tocar("voz_combo")
 
 
 func lanzar_proyectil(l: Luchador, a: AttackData) -> void:
@@ -345,9 +403,11 @@ func lanzar_proyectil(l: Luchador, a: AttackData) -> void:
 	mundo.add_child(p)
 	mundo.move_child(efectos, -1)
 	proyectiles.append(p)
+	Sonido.tocar("proyectil")
 
 
 func anunciar_ulti(l: Luchador) -> void:
+	Sonido.tocar("ulti")
 	super_freeze = 45
 	ulti_de = l
 	temblar(10, 5.0)
@@ -363,12 +423,13 @@ func _resolver_empuje() -> void:
 	if absf(a.position.y - b.position.y) >= 150.0:
 		return
 	var dx := b.position.x - a.position.x
-	if absf(dx) >= Luchador.ANCHO_EMPUJE:
+	var ancho := (a.ancho_empuje() + b.ancho_empuje()) / 2.0
+	if absf(dx) >= ancho:
 		return
 	var s := signf(dx)
 	if s == 0.0:
 		s = float(a.mirando)
-	var falta := Luchador.ANCHO_EMPUJE - absf(dx)
+	var falta := ancho - absf(dx)
 	a.position.x -= s * falta / 2.0
 	b.position.x += s * falta / 2.0
 	# Si uno quedó contra la pared, empuja todo al otro.
@@ -403,17 +464,34 @@ func _tick_temblor() -> void:
 # ------------------------------------------------------------------ pausa
 
 func _tick_pausa() -> void:
+	if viendo_controles:
+		if PantallaControles.quiere_cerrar():
+			viendo_controles = false
+			controles.visible = false
+			Sonido.tocar("menu_volver")
+		return
 	if Input.is_action_just_pressed("pausa"):
 		pausado = false
+		Sonido.tocar("menu_cerrar")
 		return
 	if Input.is_action_just_pressed("ui_up") or Input.is_action_just_pressed("p1_arriba"):
 		opcion_pausa = posmod(opcion_pausa - 1, OPCIONES_PAUSA.size())
+		Sonido.tocar("menu_mover")
 	if Input.is_action_just_pressed("ui_down") or Input.is_action_just_pressed("p1_abajo"):
 		opcion_pausa = posmod(opcion_pausa + 1, OPCIONES_PAUSA.size())
+		Sonido.tocar("menu_mover")
 	if Input.is_action_just_pressed("ui_accept") or Input.is_action_just_pressed("p1_pina"):
-		pausado = false
+		Sonido.tocar("menu_elegir")
 		match opcion_pausa:
+			0:
+				pausado = false
 			1:
-				_empezar_partida()
+				viendo_controles = true
+				controles.visible = true
+				controles.queue_redraw()
 			2:
+				pausado = false
+				_empezar_partida()
+			3:
+				pausado = false
 				volver_al_menu.emit()
