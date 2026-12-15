@@ -69,6 +69,15 @@ var enchufe_total := 0
 ## cuántos seguidos le bloquearon (para el bloqueo de las ultis).
 var golpes_dados := 0
 var bloqueos_seguidos := 0
+## Mini dash con doble toque (Tizi): dirección y frames desde el último toque,
+## dirección del frame anterior y frames que le quedan al dash.
+var _toque_dir := 0
+var _frames_toque := 99
+var _dir_anterior := 0
+var dash_frames := 0
+const DASH_DOBLE_TOQUE_VENTANA := 12  # frames para el segundo toque
+const DASH_DOBLE_TOQUE_FRAMES := 8    # cuánto dura el dash
+
 ## Transformación (ulti de Tizi): frames que le quedan transformado.
 var transformado_frames := 0
 
@@ -162,6 +171,7 @@ func tick() -> void:
 		frames_ko_suelo += 1
 	if transformado_frames > 0:
 		transformado_frames -= 1
+	_frames_toque += 1
 	if lentitud_frames > 0:
 		lentitud_frames -= 1
 		if lentitud_frames == 0:
@@ -187,6 +197,7 @@ func tick() -> void:
 
 	_fisica()
 	_envejecer_buffer()
+	_dir_anterior = int(inp.derecha) - int(inp.izquierda)
 	scale.x = mirando
 	queue_redraw()
 
@@ -229,6 +240,22 @@ func _tick_neutral() -> void:
 		return
 
 	var dir_x := int(inp.derecha) - int(inp.izquierda)
+	# Mini dash: dos toques rápidos hacia el mismo lado (solo algunos personajes).
+	if datos.dash_doble_toque > 0.0:
+		if dash_frames > 0:
+			dash_frames -= 1
+			_cambiar(Estado.CAMINANDO)
+			return
+		if dir_x != 0 and dir_x != _dir_anterior:
+			if dir_x == _toque_dir and _frames_toque <= DASH_DOBLE_TOQUE_VENTANA and not inp.bloqueo and not inp.abajo:
+				_toque_dir = 0
+				dash_frames = DASH_DOBLE_TOQUE_FRAMES
+				vel.x = dir_x * datos.dash_doble_toque * lentitud_factor
+				Sonido.tocar("golpe_aire", 1.3, -8.0)
+				_cambiar(Estado.CAMINANDO)
+				return
+			_toque_dir = dir_x
+			_frames_toque = 0
 	if inp.bloqueo:
 		bloqueo_bajo = inp.abajo
 		vel.x = 0.0
@@ -378,7 +405,7 @@ func _iniciar_ataque(a: AttackData) -> void:
 	armadura_restante = a.armadura
 	if a.ralentiza_al_usar and rival:
 		rival.aplicar_lentitud(a.ralentiza_frames, a.ralentiza_factor)
-	medidor = minf(MEDIDOR_MAX, medidor + a.medidor_al_usar * MEDIDOR_POR_USAR)
+	sumar_medidor(a.medidor_al_usar * MEDIDOR_POR_USAR)
 	if a.cooldown > 0:
 		cooldowns[a.id] = a.cooldown
 	if en_suelo and a.dash_velocidad == 0.0:
@@ -528,6 +555,14 @@ func _ataque(id: String) -> AttackData:
 	return datos.ataque(id)
 
 
+## Suma a la barra de ulti. Con el multiplicador del personaje (carga_ulti) y
+## nada mientras está transformado (la ulti de Tizi no carga la barra).
+func sumar_medidor(x: float) -> void:
+	if transformado():
+		return
+	medidor = minf(MEDIDOR_MAX, medidor + x * datos.carga_ulti)
+
+
 func transformado() -> bool:
 	return transformado_frames > 0
 
@@ -552,6 +587,27 @@ func transformar() -> void:
 		pelea.efectos.texto("+%d" % int(vida - antes), position + Vector2(0, -alto() - 40), Color(0.5, 1.0, 0.5), 30, 60)
 		pelea.temblar(10, 6.0)
 	Sonido.tocar("ulti")
+
+
+## Estela detrás del personaje (Monster Rush de Fede): aparece al arrancar el
+## dash y se va desvaneciendo (cuadros 0 a 3 de la tira).
+func _dibujar_estela() -> void:
+	if estado != Estado.ATACANDO or ataque_actual == null or ataque_actual.estela == "":
+		return
+	var t := frame_estado - f_startup
+	if t <= 0:
+		return
+	var tiras: Array = datos.sprites.get(ataque_actual.estela, [])
+	if tiras.is_empty():
+		return
+	var idx := 0 if t <= f_active else clampi(1 + int((t - f_active) / 5.0), 1, 3)
+	if idx >= tiras.size():
+		return
+	var k := ataque_actual.estela_escala
+	var e := datos.sprite_escala * k
+	draw_set_transform(Vector2(-130.0 * k, -80.0), 0.0, Vector2(e, e))
+	draw_texture(tiras[idx], -datos.sprite_centro_proyectil)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 ## Corta el ataque y pasa a la recuperación (ulti de Elias bloqueada 2 veces).
@@ -611,14 +667,14 @@ func aguantar_golpe(a: AttackData) -> bool:
 		return false
 	armadura_restante -= 1
 	vida = maxf(1.0, vida - a.danio)
-	medidor = minf(MEDIDOR_MAX, medidor + a.danio * MEDIDOR_POR_RECIBIR)
+	sumar_medidor(a.danio * MEDIDOR_POR_RECIBIR)
 	flash = 6
 	return true
 
 
 func recibir_golpe(a: AttackData, dir: int) -> void:
 	vida = maxf(0.0, vida - a.danio)
-	medidor = minf(MEDIDOR_MAX, medidor + a.danio * MEDIDOR_POR_RECIBIR)
+	sumar_medidor(a.danio * MEDIDOR_POR_RECIBIR)
 	flash = 8
 	ataque_actual = null
 	golpe_disponible = false
@@ -644,7 +700,7 @@ func recibir_golpe(a: AttackData, dir: int) -> void:
 func recibir_bloqueo(a: AttackData, dir: int) -> void:
 	if vida > 1.0:
 		vida = maxf(1.0, vida - a.danio * a.chip)  # el chip nunca mata
-	medidor = minf(MEDIDOR_MAX, medidor + a.danio * MEDIDOR_POR_BLOQUEAR)
+	sumar_medidor(a.danio * MEDIDOR_POR_BLOQUEAR)
 	stun = a.blockstun
 	vel.x = dir * a.empuje * 0.7
 	_cambiar(Estado.BLOCKSTUN, true)
@@ -700,6 +756,9 @@ func hurtboxes() -> Array[Rect2]:
 	var esc := datos.escala_hurtbox
 	for i in locales.size():
 		locales[i] = Rect2(locales[i].position * esc, locales[i].size * esc)
+	# Ataques que cambian el cuerpo (el auto de Tizi): esa caja reemplaza al cuerpo.
+	if estado == Estado.ATACANDO and ataque_actual and ataque_actual.hurtbox_ataque.has_area():
+		locales = [ataque_actual.hurtbox_ataque]
 	if estado == Estado.ATACANDO and ataque_actual and not ataque_actual.es_proyectil and frame_estado > f_startup:
 		var h := ataque_golpe().hitbox
 		if h.has_area() and not ataque_actual.corte_pantalla:
@@ -749,6 +808,7 @@ func _draw() -> void:
 		draw_circle(Vector2(0, -90), 85.0, Color(1.0, 0.9, 0.3, 0.25))
 	if transformado():
 		_dibujar_aura_dorada()
+	_dibujar_estela()  # detrás del personaje
 
 	if not datos.sprites.is_empty():
 		_dibujar_sprite()
@@ -908,6 +968,9 @@ func _dibujar_sprite() -> void:
 				elif f <= f_startup + f_active:
 					anim = at.anim_activo
 					idx = int((f - f_startup) / 6.0) % 4
+				elif at.anim_recuperacion != "":
+					anim = at.anim_recuperacion
+					idx = clampi(int(float(f - f_startup - f_active) / maxf(1.0, f_recovery) * 4.0), 0, 3)
 				else:
 					idx = clampi(3 - int(float(f - f_startup - f_active) / maxf(1.0, f_recovery) * 4.0), 0, 3)
 			elif at and at.secuencia.size() > 0 and en_activo() and sec_idx >= 0:
@@ -927,7 +990,7 @@ func _dibujar_sprite() -> void:
 	var tex := _frame(anim, idx)
 	if tex == null:
 		return
-	var e := datos.sprite_escala
+	var e := datos.sprite_escala * float(datos.escala_anim.get(anim, 1.0))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(-e if espejar else e, e))
 	draw_texture(tex, -datos.sprite_pies, tinte)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

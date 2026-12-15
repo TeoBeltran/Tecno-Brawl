@@ -1,6 +1,6 @@
 class_name MenuPrincipal
 extends Control
-## Menú principal: Jugar (1P vs CPU), Modo Torre, Jugar en LAN, Controles y Salir.
+## Menú principal: Jugar (1P vs CPU), Modo Historia, Jugar en LAN, Controles y Salir.
 
 signal jugar
 signal torre
@@ -51,7 +51,7 @@ func _ready() -> void:
 	b_jugar.pressed.connect(func() -> void:
 		Sonido.tocar("menu_elegir")
 		jugar.emit())
-	var b_torre := _boton("TORRE OFFICE PARK", caja)
+	var b_torre := _boton("MODO HISTORIA", caja)
 	b_torre.pressed.connect(func() -> void:
 		Sonido.tocar("menu_elegir")
 		torre.emit())

@@ -100,6 +100,16 @@ enum Nivel { ALTO, MEDIO, BAJO }
 ## Segundo diálogo: reemplaza al primero cuando termina la preparación
 ## (ulti de Katana: "Corte..." y al cortar "...¡de impuestos!").
 @export var dialogo_activo: String = ""
+## Mientras dura el ataque, el cuerpo que se puede golpear es esta caja en vez
+## del cuerpo normal (el auto de Tizi).
+@export var hurtbox_ataque: Rect2 = Rect2()
+## Con anim_activo: tira para la recuperación (hacia adelante). Vacío = la del
+## ataque al revés.
+@export var anim_recuperacion: String = ""
+## Efecto que se dibuja detrás mientras el ataque está activo (la estela verde
+## del Monster Rush de Fede) y su escala.
+@export var estela: String = ""
+@export var estela_escala: float = 1.0
 ## Transformación (ulti de Tizi): al terminar la preparación activa el modo
 ## transformado del personaje (ver CharacterData.transformacion_*).
 @export var transforma: bool = false

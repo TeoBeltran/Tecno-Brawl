@@ -106,7 +106,7 @@ func _nuevo_menu() -> MenuPrincipal:
 	var menu := MenuPrincipal.new()
 	menu.jugar.connect(ir_a_seleccion)
 	menu.lan.connect(ir_a_menu_lan)
-	menu.torre.connect(ir_a_torre_seleccion)
+	menu.torre.connect(ir_a_historia)
 	return menu
 
 
@@ -174,7 +174,17 @@ func _al_desconectarse(motivo: String) -> void:
 		ir_a_menu_lan(motivo)
 
 
-# ------------------------------------------------------------------ Modo Torre
+# ------------------------------------------------------------------ Modo Historia
+
+## Elegir capítulo (Entrevista, Torre Office Park, ...).
+func ir_a_historia() -> void:
+	var m := MenuHistoria.new()
+	m.elegido.connect(func(i: int) -> void:
+		Torre.actual = i
+		ir_a_torre_seleccion())
+	m.volver.connect(ir_al_menu)
+	_cambiar_a(m, "MODO HISTORIA")
+
 
 func ir_a_torre_seleccion() -> void:
 	var sel := SeleccionPersonaje.new()
@@ -183,8 +193,8 @@ func ir_a_torre_seleccion() -> void:
 		torre_jugador = d1
 		torre_piso = 0
 		ir_a_torre())
-	sel.volver.connect(ir_al_menu)
-	_cambiar_a(sel, "TORRE OFFICE PARK", "Elegí tu luchador")
+	sel.volver.connect(ir_a_historia)
+	_cambiar_a(sel, Torre.nombre().to_upper(), "Elegí tu luchador")
 
 
 ## estado: "normal", "subio" (recién ganó), "perdio" o "completada".
@@ -195,14 +205,14 @@ func ir_a_torre(estado := "normal", rival := "") -> void:
 	t.estado_inicial = estado
 	t.rival_perdio = rival
 	t.pelear.connect(ir_a_pelea_torre)
-	t.abandonar.connect(ir_al_menu)
-	var titulo := "TORRE OFFICE PARK"
-	var sub := "Piso %d de %d" % [mini(torre_piso + 1, Torre.cantidad()), Torre.cantidad()]
+	t.abandonar.connect(ir_a_historia)
+	var titulo := Torre.nombre().to_upper()
+	var sub := "Combate %d de %d" % [mini(torre_piso + 1, Torre.cantidad()), Torre.cantidad()]
 	if estado == "completada":
-		titulo = "¡TORRE COMPLETADA!"
+		titulo = String(Torre.capitulo().get("fin_titulo", titulo))
 		sub = ""
 	elif estado == "perdio":
-		sub = "Perdiste en el piso %d" % (torre_piso + 1)
+		sub = "Perdiste en el combate %d" % (torre_piso + 1)
 	_cambiar_a(t, titulo, sub)
 
 
@@ -211,7 +221,7 @@ func ir_a_pelea_torre() -> void:
 	var pelea := Pelea.new()
 	pelea.datos_p1 = torre_jugador
 	pelea.datos_p2 = rival
-	pelea.dificultad = int(Torre.PISOS[torre_piso].nivel)
+	pelea.dificultad = Torre.nivel(torre_piso)
 	pelea.modo_torre = true
 	pelea.torre_terminada.connect(func(gano: bool) -> void:
 		if not gano:
@@ -219,9 +229,10 @@ func ir_a_pelea_torre() -> void:
 			return
 		torre_piso += 1
 		if torre_piso >= Torre.cantidad():
+			Torre.marcar_completado(Torre.capitulo().id)
 			ir_a_torre("completada")
 		else:
 			ir_a_torre("subio"))
-	pelea.volver_al_menu.connect(ir_al_menu)
-	var titulo := "JEFE FINAL" if Torre.es_jefe(torre_piso) else "PISO %d" % (torre_piso + 1)
+	pelea.volver_al_menu.connect(ir_a_historia)
+	var titulo := "COMBATE FINAL" if Torre.es_ultimo(torre_piso) and Torre.cantidad() > 1 else "COMBATE %d" % (torre_piso + 1)
 	_cambiar_a(pelea, titulo, "%s  VS  %s" % [torre_jugador.nombre.to_upper(), rival.nombre.to_upper()])

@@ -31,6 +31,9 @@ static func crear() -> CharacterData:
 	d.velocidad_ataque = 1.4
 	d.fuerza_salto = 17.0
 	d.saltos_extra = 1  # doble salto
+	d.dash_doble_toque = 11.0  # mini dash tocando dos veces ← o → (~90 px)
+	d.carga_ulti = 1.5  # la barra de ulti se llena con un 33% menos
+	d.escala_anim = {"auto": 2.0, "auto_andando": 2.0}  # el auto a tamaño real
 	d.escala_hurtbox = Vector2(0.8, 1.13)  # 20% más angosto, por flaco
 	d.color_p1 = Color(0.35, 0.65, 0.95)
 	d.color_p2 = Color(0.95, 0.55, 0.2)
@@ -110,8 +113,11 @@ static func crear() -> CharacterData:
 		"danio": 45.0, "chip": 0.15, "nivel": AttackData.Nivel.MEDIO,
 		"startup": 10, "active": 40, "recovery": 18,
 		"hitstun": 22, "blockstun": 14, "hitstop": 8,
-		"hitbox": Rect2(-60, -100, 140, 100), "empuje": 10.0,
-		"dash_velocidad": 15.75, "corta_al_pegar": true,  # ~540 px de recorrido
+		# El auto (dibujado a x2): pega con la trompa y el cuerpo que se puede
+		# golpear es todo el auto.
+		"hitbox": Rect2(150, -170, 120, 170), "hurtbox_ataque": Rect2(-260, -230, 520, 230),
+		"empuje": 10.0,
+		"dash_velocidad": 10.2, "corta_al_pegar": true,  # ~350 px de recorrido + el auto
 		"ralentiza_frames": 240, "ralentiza_factor": 0.7,
 		"cooldown": 420, "medidor_al_usar": 3.0,
 	})
@@ -122,7 +128,7 @@ static func crear() -> CharacterData:
 		"startup": 12, "active": 4, "recovery": 18,
 		"hitstun": 22, "blockstun": 12, "hitstop": 8, "empuje": 7.0,
 		"es_proyectil": true, "proyectil_tipo": "arco", "proyectil_sprite": "chancla_vuela",
-		"proyectil_velocidad": 5.8, "proyectil_vy": [-8.0], "proyectil_gravedad": 0.35,
+		"proyectil_velocidad": 11.6, "proyectil_vy": [-16.0], "proyectil_gravedad": 1.4,
 		"proyectil_origen": Vector2(70, -150), "proyectil_tamano": Vector2(40, 30),
 		"proyectil_alcance": 420.0,
 		"cooldown": 180, "medidor_al_usar": 3.0,

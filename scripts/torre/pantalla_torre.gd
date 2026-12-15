@@ -1,6 +1,6 @@
 class_name PantallaTorre
 extends Control
-## Pantalla de la torre (Modo Torre): los pisos de abajo hacia arriba, tu
+## Pantalla de un capítulo del Modo Historia (Torre.actual): los pisos de abajo hacia arriba, tu
 ## personaje a la izquierda y el próximo rival a la derecha.
 ## Sin spoilers: los pisos de arriba se ven como "???" y cada uno se revela
 ## recién cuando llegás (con un destello).
@@ -13,9 +13,10 @@ extends Control
 signal pelear
 signal abandonar
 
-const ALTO_PISO := 62.0
-const PASO_PISO := 74.0
-const Y_PISO_0 := 548.0  # borde de arriba del primer piso
+## Los pisos se acomodan entre estas alturas (más pisos = más finitos).
+const Y_ARRIBA := 140.0
+const Y_ABAJO := 612.0
+const PASO_MAX := 74.0
 const X_CAJA := 440.0
 const ANCHO_CAJA := 400.0
 const X_JUGADOR := 200.0
@@ -50,14 +51,14 @@ var nombres: Array[String] = []
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	Sonido.musica("menu")
-	for p: Dictionary in Torre.PISOS:
+	for p: Dictionary in Torre.pisos():
 		iconos.append(Torre.icono(p.id))
 		nombres.append(Torre.crear_personaje(p.id).nombre.to_upper())
 	icono_jugador = Torre.icono(_id_jugador())
 
 	preview_jugador = _crear_preview(jugador, 1, X_JUGADOR)
 	var i_rival := mini(piso, Torre.cantidad() - 1)
-	preview_rival = _crear_preview(Torre.crear_personaje(Torre.PISOS[i_rival].id), 2, X_RIVAL)
+	preview_rival = _crear_preview(Torre.crear_personaje(Torre.piso(i_rival).id), 2, X_RIVAL)
 
 	estado = estado_inicial
 	marcador_y = _centro_piso(piso)
@@ -94,12 +95,27 @@ func _crear_preview(d: CharacterData, j: int, x: float) -> Luchador:
 	return l
 
 
+func _paso() -> float:
+	return minf(PASO_MAX, (Y_ABAJO - Y_ARRIBA) / maxf(1.0, Torre.cantidad()))
+
+
+func _alto() -> float:
+	return _paso() - 12.0
+
+
+## Base de la columna: con pocos pisos la torre queda centrada en vertical.
+func _y_base() -> float:
+	var total := Torre.cantidad() * _paso()
+	return minf(Y_ABAJO, (Y_ARRIBA + Y_ABAJO) / 2.0 + total / 2.0)
+
+
+## Borde de arriba del piso i (el 0 es el de abajo).
 func _y_piso(i: int) -> float:
-	return Y_PISO_0 - i * PASO_PISO
+	return _y_base() - _alto() - i * _paso()
 
 
 func _centro_piso(i: int) -> float:
-	return _y_piso(i) + ALTO_PISO / 2.0
+	return _y_piso(i) + _alto() / 2.0
 
 
 func _abrir_menu(titulo: String, opciones: Array[String]) -> void:
@@ -195,8 +211,8 @@ func _leer_menu() -> void:
 
 func _draw() -> void:
 	_dibujar_fondo()
-	_texto("TORRE OFFICE PARK", CENTRO, 62, 46, COLOR_CURSOR, 10)
-	var sub := "¡COMPLETADA!" if estado == "completada" else "PISO %d DE %d" % [mini(piso + 1, Torre.cantidad()), Torre.cantidad()]
+	_texto(Torre.nombre().to_upper(), CENTRO, 62, 46, COLOR_CURSOR, 10)
+	var sub := "¡COMPLETADA!" if estado == "completada" else "COMBATE %d DE %d" % [mini(piso + 1, Torre.cantidad()), Torre.cantidad()]
 	_texto(sub, CENTRO, 100, 22, Color(0.8, 0.7, 1.0), 5)
 
 	for i in Torre.cantidad():
@@ -209,23 +225,33 @@ func _draw() -> void:
 		_texto(jugador.nombre.to_upper(), X_JUGADOR, 600, 30, Color.WHITE, 8)
 	if estado != "completada" and estado != "subio" and piso < Torre.cantidad():
 		var jefe := Torre.es_jefe(piso)
-		_texto("JEFE FINAL" if jefe else "PRÓXIMO RIVAL", X_RIVAL, 160, 30 if jefe else 26, COLOR_JEFE if jefe else Color(1.0, 0.5, 0.5), 8)
+		var cabecera := "JEFE FINAL" if jefe else ("COMBATE FINAL" if Torre.es_ultimo(piso) and Torre.cantidad() > 1 else "PRÓXIMO RIVAL")
+		_texto(cabecera, X_RIVAL, 160, 28 if cabecera != "PRÓXIMO RIVAL" else 26, COLOR_JEFE if cabecera != "PRÓXIMO RIVAL" else Color(1.0, 0.5, 0.5), 8)
 		_texto(preview_rival.datos.nombre.to_upper(), X_RIVAL, 600, 30, Color.WHITE, 8)
+		var dp := Torre.piso(piso)
+		if dp.has("por"):
+			_texto("(por %s)" % String(dp.por).to_upper(), X_RIVAL, 630, 20, Color(1.0, 0.75, 0.5), 5)
+		if dp.has("nota"):
+			_dibujar_nota(String(dp.nota))
 
 	if estado == "completada":
 		var p := 0.85 + 0.15 * sin(frames * 0.12)
 		draw_rect(Rect2(0, 318, 1280, 130), Color(0.03, 0.02, 0.08, 0.88))
 		draw_line(Vector2(0, 318), Vector2(1280, 318), Color(COLOR_CURSOR, 0.7), 3.0)
 		draw_line(Vector2(0, 448), Vector2(1280, 448), Color(COLOR_CURSOR, 0.7), 3.0)
-		_texto("¡TORRE COMPLETADA!", CENTRO, 392, 62, Color(COLOR_CURSOR, p), 12)
-		_texto("Le ganaste a todos, %s." % (jugador.nombre if jugador else ""), CENTRO, 432, 24, Color.WHITE, 6)
+		var cap := Torre.capitulo()
+		_texto(String(cap.get("fin_titulo", "¡COMPLETADO!")), CENTRO, 392, 62, Color(COLOR_CURSOR, p), 12)
+		var fin := String(cap.get("fin_texto", ""))
+		if "%s" in fin:
+			fin = fin % (jugador.nombre if jugador else "")
+		_texto(fin, CENTRO, 432, 24, Color.WHITE, 6)
 
 	if not menu_opciones.is_empty():
 		_dibujar_menu()
 
-	var ayuda := "A o Enter: ¡a pelear!   ·   Esc: abandonar la torre"
+	var ayuda := "A o Enter: ¡a pelear!   ·   Esc: abandonar"
 	if estado == "completada":
-		ayuda = "A o Enter: volver al menú"
+		ayuda = "A o Enter: volver al Modo Historia"
 	elif not menu_opciones.is_empty():
 		ayuda = "← →: elegir   ·   A o Enter: aceptar"
 	elif estado == "subio":
@@ -241,8 +267,9 @@ func _dibujar_fondo() -> void:
 		draw_line(Vector2(0, y), Vector2(1280, y), Color(0.6, 0.3, 1.0, 0.06), 2.0)
 	# Columna de la torre
 	var arriba := _y_piso(Torre.cantidad() - 1) - 20.0
-	draw_rect(Rect2(X_CAJA - 20, arriba, ANCHO_CAJA + 40, Y_PISO_0 + ALTO_PISO + 20 - arriba), Color(0.1, 0.08, 0.2, 0.8))
-	draw_rect(Rect2(X_CAJA - 20, arriba, ANCHO_CAJA + 40, Y_PISO_0 + ALTO_PISO + 20 - arriba), Color(0.6, 0.3, 1.0, 0.5), false, 2.0)
+	var alto_total := _y_base() + 20.0 - arriba
+	draw_rect(Rect2(X_CAJA - 20, arriba, ANCHO_CAJA + 40, alto_total), Color(0.1, 0.08, 0.2, 0.8))
+	draw_rect(Rect2(X_CAJA - 20, arriba, ANCHO_CAJA + 40, alto_total), Color(0.6, 0.3, 1.0, 0.5), false, 2.0)
 
 
 ## ¿Este piso todavía no se puede ver? (los de arriba, y el nuevo mientras subís)
@@ -253,33 +280,37 @@ func _oculto(i: int) -> bool:
 
 
 func _dibujar_piso(i: int) -> void:
-	var p: Dictionary = Torre.PISOS[i]
-	var r := Rect2(X_CAJA, _y_piso(i), ANCHO_CAJA, ALTO_PISO)
+	var p: Dictionary = Torre.piso(i)
+	var r := Rect2(X_CAJA, _y_piso(i), ANCHO_CAJA, _alto())
+	var r_foto := Rect2(r.position + Vector2(6, 4), Vector2((r.size.y - 8) * 0.74, r.size.y - 8))
+	var x_texto := r_foto.end.x + 12.0
+	var y_texto := r.position.y + r.size.y / 2.0 + 9.0
 	var ganado := i < piso or estado == "completada"
 	var actual := i == piso and estado != "completada"
-	_texto(str(i + 1), X_CAJA - 40, r.position.y + 42, 26, Color(1, 1, 1, 0.5), 4)
+	_texto(str(i + 1), X_CAJA - 40, y_texto, 26, Color(1, 1, 1, 0.5), 4)
 	if _oculto(i):
 		draw_rect(r, Color(0.06, 0.05, 0.11))
-		var r_signo := Rect2(r.position + Vector2(6, 4), Vector2(40, 54))
-		draw_rect(r_signo, Color(0.14, 0.12, 0.22))
-		_texto("?", r_signo.get_center().x, r_signo.get_center().y + 12, 32, Color(1, 1, 1, 0.35), 4)
-		_texto_alineado("???", Vector2(r.position.x + 58, r.position.y + 40), 200, HORIZONTAL_ALIGNMENT_LEFT, 26, Color(1, 1, 1, 0.35), 5)
+		draw_rect(r_foto, Color(0.14, 0.12, 0.22))
+		_texto("?", r_foto.get_center().x, r_foto.get_center().y + 11, 30, Color(1, 1, 1, 0.35), 4)
+		_texto_alineado("???", Vector2(x_texto, y_texto), 200, HORIZONTAL_ALIGNMENT_LEFT, 26, Color(1, 1, 1, 0.35), 5)
 		draw_rect(r, Color(0.4, 0.4, 0.55, 0.6), false, 2.0)
 		return
 	var jefe := Torre.es_jefe(i)
 
 	draw_rect(r, Color(0.25, 0.06, 0.08) if jefe else Color(0.08, 0.07, 0.15))
 	# Ícono del rival
-	var r_icono := Rect2(r.position + Vector2(6, 4), Vector2(40, 54))
 	if iconos[i]:
-		draw_texture_rect(iconos[i], r_icono, false)
+		draw_texture_rect(iconos[i], r_foto, false)
 	else:
-		draw_rect(r_icono, Color(0.2, 0.2, 0.3))
-	_texto_alineado(nombres[i], Vector2(r.position.x + 58, r.position.y + 40), 200, HORIZONTAL_ALIGNMENT_LEFT, 26, Color.WHITE, 5)
+		draw_rect(r_foto, Color(0.2, 0.2, 0.3))
+	var nombre_piso := nombres[i]
+	if p.has("por"):
+		nombre_piso += "  (por %s)" % String(p.por).to_upper()
+	_texto_alineado(nombre_piso, Vector2(x_texto, y_texto), 260, HORIZONTAL_ALIGNMENT_LEFT, 26 if not p.has("por") else 20, Color.WHITE, 5)
 	# La dificultad es interna: no se muestra en ningún lado.
 	var etiqueta := "✓ GANADO" if ganado else ("¡A PELEAR!" if actual else "")
 	var col_et := Color(0.45, 0.95, 0.5) if ganado else COLOR_CURSOR
-	_texto_alineado(etiqueta, Vector2(r.end.x - 170, r.position.y + 38), 160, HORIZONTAL_ALIGNMENT_RIGHT, 18, col_et, 4)
+	_texto_alineado(etiqueta, Vector2(r.end.x - 170, y_texto - 2), 160, HORIZONTAL_ALIGNMENT_RIGHT, 18, col_et, 4)
 	if ganado:
 		draw_rect(r, Color(0, 0, 0, 0.35))
 	var borde := COLOR_JEFE if jefe else Color(0.5, 0.5, 0.65, 0.8)
@@ -291,10 +322,20 @@ func _dibujar_piso(i: int) -> void:
 		draw_rect(r.grow(2), Color(1, 1, 1, float(revelar_frames) / REVELAR * 0.8))
 
 
+## Cartelito debajo del rival (por ejemplo, quién reemplaza a quién).
+func _dibujar_nota(t: String) -> void:
+	var caja := Rect2(X_RIVAL - 180, 642, 360, 70)
+	draw_rect(caja, Color(0.05, 0.04, 0.1, 0.9))
+	draw_rect(caja, Color(1.0, 0.75, 0.5, 0.7), false, 2.0)
+	var fuente := ThemeDB.fallback_font
+	draw_multiline_string(fuente, caja.position + Vector2(10, 22), t, HORIZONTAL_ALIGNMENT_CENTER, caja.size.x - 20, 15, 3, Color.WHITE)
+
+
 ## Tu ícono al costado del piso en el que estás.
 func _dibujar_marcador() -> void:
 	var c := Vector2(X_CAJA - 95, marcador_y)
-	var r := Rect2(c - Vector2(20, 27), Vector2(40, 54))
+	var h := minf(54.0, _alto() - 4.0)
+	var r := Rect2(c - Vector2(h * 0.37, h / 2.0), Vector2(h * 0.74, h))
 	draw_rect(r.grow(3), Color(0.3, 0.6, 1.0))
 	if icono_jugador:
 		draw_texture_rect(icono_jugador, r, false)

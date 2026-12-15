@@ -38,13 +38,16 @@ Después de elegir tu personaje y el del rival se elige la dificultad con ← �
 La IA está en `scripts/control/controlador_bot.gd` (`ControladorBot`): aprieta botones como un jugador. Ve al rival con atraso (tiempo de reacción), tira un dado una vez por cada ataque que ve venir para decidir si bloquea, a veces castiga golpes fallados o recibe saltos con una piña, y cada tanto decide un plan (acercarse, pegar, especial, saltar, esperar, alejarse).
 La dificultad son solo los números de `NIVELES` (reacción, bloqueo, agresividad, combos, errores…). Difícil es el máximo pero está pensado para ganarle sin sufrir: reacciona como una persona atenta, no perfecto.
 
-## Torre Office Park (modo torre)
-Menú → TORRE OFFICE PARK → elegís tu personaje → peleás piso por piso contra la CPU en un orden fijo. El último piso es el jefe.
-- Orden actual (para el testeo): Gonza (Fácil), Katana (Fácil), Ian (Intermedio), Elias (Intermedio), Franco (Difícil) y **Gonza jefe** (nivel "Jefe": un poco más que Difícil y 20% más de vida).
-- Para cambiar el orden, los rivales, la dificultad o la vida extra se toca solo `PISOS` en `scripts/torre/torre.gd`. La pantalla de la torre se arma sola con la cantidad de pisos que haya.
-- La dificultad de cada piso es interna: no se muestra en ningún lado (ni en la torre ni en la pelea).
-- Si perdés: Reintentar el piso o Abandonar. La vida se recupera en cada piso. Cada pelea es al mejor de 3 rounds.
-- En la pausa de la pelea, "Abandonar torre" vuelve al menú.
+## Modo Historia
+Menú → MODO HISTORIA → elegís un capítulo → elegís tu personaje → peleás combate por combate contra la CPU en un orden fijo.
+- **Capítulo 1 – Entrevista** (2 combates): Gonza y Franco, los dos en Fácil. Arranca desbloqueado.
+- **Capítulo 2 – Torre Office Park** (7 combates): Ian (Fácil), Katana (Fácil), Tizi (Intermedio), Fede (Intermedio), Elias (Intermedio), Franco (Difícil) y Gonza (Difícil). Se desbloquea al ganar la Entrevista.
+- **Capítulos 3 y 4:** se ven bloqueados, sin nombre, hasta la versión 1.0.
+- Cada capítulo muestra solo su título; los bloqueados, solo un candado. Los combates que todavía no llegaste también se ven como "???" y se revelan al llegar.
+- La dificultad de cada combate es interna: no se muestra en ningún lado.
+- Si perdés: Reintentar o Abandonar. La vida se recupera en cada combate; cada pelea es al mejor de 3 rounds.
+- El progreso (qué capítulos completaste) se guarda en la PC: `user://progreso.cfg` (en Windows, `%APPDATA%\Godot\app_userdata\Tecno Brawl 2\progreso.cfg`). Para empezar de cero, se borra ese archivo.
+- Para cambiar capítulos, rivales, orden o dificultad se toca solo `CAPITULOS` en `scripts/torre/torre.gd`.
 
 ## Multijugador LAN
 Menú → JUGAR EN LAN. Las dos PCs tienen que estar en la misma red (Wi-Fi o cable) y tener **la misma versión** del juego.
@@ -61,7 +64,7 @@ Cómo funciona (`scripts/core/red.gd` = autoload `Red`, `scripts/pelea/lockstep.
 Si se cambian números de personajes o reglas, subir `VERSION` en `red.gd` para que no se junten versiones distintas.
 
 ## Dónde está cada cosa
-- `scripts/torre/`: Modo Torre (`torre.gd` = los pisos, `pantalla_torre.gd` = la pantalla).
+- `scripts/torre/`: Modo Historia (`torre.gd` = capítulos y progreso, `menu_historia.gd` = elegir capítulo, `pantalla_torre.gd` = la torre de cada capítulo).
 - `scripts/ui/`: menú principal, menú LAN (`menu_lan.gd`) y selección de personaje.
 - `scripts/core/red.gd`: salas, búsqueda en la red y mensajes entre las dos PCs. `scripts/pelea/lockstep.gd`: sincronización de la pelea online.
 - `scripts/personajes/<nombre>.gd` (gonza, franco, elias, ian, katana, tizi, generico): **números de cada personaje** (vida, velocidades, daño y frames de cada ataque). Para balancear, se toca acá.

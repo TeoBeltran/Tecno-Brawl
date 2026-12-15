@@ -121,7 +121,7 @@ func _armar_slots() -> void:
 	var jugables := {
 		"gonza": PersonajeGonza.crear(), "franco": PersonajeFranco.crear(),
 		"elias": PersonajeElias.crear(), "ian": PersonajeIan.crear(),
-		"katana": PersonajeKatana.crear(), "tizi": PersonajeTizi.crear(),
+		"katana": PersonajeKatana.crear(), "tizi": PersonajeTizi.crear(), "fede": PersonajeFede.crear(),
 	}
 	var n_relleno := 0
 	for e: Dictionary in EQUIPO:
@@ -600,8 +600,7 @@ func _draw() -> void:
 
 ## Modo Torre: en el lado derecho, solo cuántos pisos hay (sin spoilers).
 func _dibujar_lista_torre() -> void:
-	_texto("%d PISOS" % Torre.cantidad(), X_BOT, 250, 44, Color.WHITE, 8)
-	_texto("¿Quién te espera arriba?", X_BOT, 295, 22, Color(1.0, 0.75, 0.75), 5)
+	_texto("¿Quién te espera arriba?", X_BOT, 280, 22, Color(1.0, 0.75, 0.75), 5)
 	var pulso := 0.4 + 0.3 * sin(frames * 0.1)
 	_texto("?", X_BOT, 410, 110, Color(1, 1, 1, pulso), 10)
 

@@ -14,7 +14,7 @@ const ROUNDS_PARA_GANAR := 2
 const TIEMPO_ROUND := 99
 const OPCIONES_PAUSA: Array[String] = ["Continuar", "Controles", "Reiniciar pelea", "Volver al menú"]
 ## Modo Torre: en vez de "Volver al menú" se abandona la torre.
-const OPCIONES_PAUSA_TORRE: Array[String] = ["Continuar", "Controles", "Reiniciar pelea", "Abandonar torre"]
+const OPCIONES_PAUSA_TORRE: Array[String] = ["Continuar", "Controles", "Reiniciar pelea", "Abandonar capítulo"]
 ## Online el menú no frena la pelea (el rival sigue jugando).
 const OPCIONES_MENU_ONLINE: Array[String] = ["Continuar", "Controles", "Salir de la partida"]
 
@@ -577,7 +577,7 @@ func _resolver_golpe_interno(atacante: Luchador, defensor: Luchador, a: AttackDa
 	if a.enchufa_frames > 0 and defensor.vida > 0.0 and atacante.ataque_actual:
 		atacante.empezar_enchufe(a.enchufa_frames)
 	if not es_ulti:
-		atacante.medidor = minf(Luchador.MEDIDOR_MAX, atacante.medidor + a.danio * Luchador.MEDIDOR_POR_PEGAR)
+		atacante.sumar_medidor(a.danio * Luchador.MEDIDOR_POR_PEGAR)
 	hitstop = maxi(hitstop, a.hitstop)
 	if a.temblor:
 		temblar(8, 6.0)
@@ -797,7 +797,7 @@ func _tick_pausa() -> void:
 			"Reiniciar pelea":
 				pausado = false
 				_empezar_partida()
-			"Volver al menú", "Abandonar torre":
+			"Volver al menú", "Abandonar capítulo":
 				pausado = false
 				volver_al_menu.emit()
 			"Salir de la partida":

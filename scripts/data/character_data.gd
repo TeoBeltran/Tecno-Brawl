@@ -17,6 +17,12 @@ var transformacion_vel := 0.0
 var transformacion_cura := 0.0
 var ataques_transformado := {}
 var sprites_transformado := {}
+## Multiplica todo lo que carga la barra de ulti (1.5 = necesita un 33% menos).
+var carga_ulti := 1.0
+## Escala extra al dibujar ciertas tiras (ej. el auto de Tizi a x2): nombre -> factor.
+var escala_anim := {}
+## Mini dash al tocar dos veces rápido ← o → (0 = no tiene): velocidad por frame.
+var dash_doble_toque := 0.0
 
 ## Frase que dice al meter 3 golpes en pocos segundos (vacía = no dice nada).
 @export var dialogo_combo: String = ""
