@@ -120,7 +120,7 @@ static func crear() -> CharacterData:
 		"hitstun": 18, "blockstun": 10, "hitstop": 5, "empuje": 8.0,
 		"hitbox": Rect2(0, -170, 55, 165),  # el cuerpo de espaldas: pega una vez
 		"startup": 16, "active": 140, "recovery": 12,
-		"dash_velocidad": 2.7, "anim_activo": "moonwalk", "anim_activo_de_espaldas": true,
+		"dash_velocidad": 2.95, "anim_activo": "moonwalk", "anim_activo_de_espaldas": true,
 		"corta_al_pegar": true,  # si le pega, el moonwalk termina ahí
 		"ralentiza_al_usar": true, "ralentiza_frames": 30, "ralentiza_factor": 0.5,
 		"sonido": "especial",

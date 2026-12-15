@@ -28,7 +28,7 @@ Un ataque puede tener su sonido propio con `sonido` (al lanzarlo) y `sonido_impa
 ## Flujo
 Menú → JUGAR → selección de personaje → dificultad → pelea (J1 vs CPU). Menú → JUGAR EN LAN → ver "Multijugador LAN".
 En la selección: flechas para mover, A o Enter para elegir, Esc para volver.
-- Fila 1: el equipo de Tecnolar (Gonza, Franco, Elias, Ian, Katana, El Psico, Fede, Tizi, Mateo, Gabi). Libres: Gonza, Franco, Elias, Ian y Katana. El bot es el siguiente libre después del tuyo.
+- Fila 1: el equipo de Tecnolar (Gonza, Franco, Elias, Ian, Katana, El Psico, Fede, Tizi, Mateo, Gabi). Libres: Gonza, Franco, Elias, Ian, Katana y Tizi. El bot es el siguiente libre después del tuyo.
 - Fila 2: **Aleatorio** (elige uno de los jugables al azar; el bot es el siguiente libre después del que salió) y personajes futuros bloqueados (Puff, Bombardilo, Linyera, Wolverine, Ojos Locos, IT del Abastecedor, Falso Viernes, Mr. Increíble, Capitán Delphi; lista `FUTUROS`).
 - Stats (1-10): Defensa, Ataque, Velocidad y Rango. Los personajes programados las calculan solas (`CharacterData`); el resto usa los valores de diseño de `EQUIPO` en `scripts/ui/seleccion_personaje.gd`.
 - Íconos de la grilla: `icons/<id>.png` (120×160). Si falta, usa un `icons/bloqueado_NN.png`.
@@ -64,7 +64,7 @@ Si se cambian números de personajes o reglas, subir `VERSION` en `red.gd` para 
 - `scripts/torre/`: Modo Torre (`torre.gd` = los pisos, `pantalla_torre.gd` = la pantalla).
 - `scripts/ui/`: menú principal, menú LAN (`menu_lan.gd`) y selección de personaje.
 - `scripts/core/red.gd`: salas, búsqueda en la red y mensajes entre las dos PCs. `scripts/pelea/lockstep.gd`: sincronización de la pelea online.
-- `scripts/personajes/<nombre>.gd` (gonza, franco, elias, ian, katana, generico): **números de cada personaje** (vida, velocidades, daño y frames de cada ataque). Para balancear, se toca acá.
+- `scripts/personajes/<nombre>.gd` (gonza, franco, elias, ian, katana, tizi, generico): **números de cada personaje** (vida, velocidades, daño y frames de cada ataque). Para balancear, se toca acá.
 - `scripts/data/`: fichas de personaje (`CharacterData`) y de ataque (`AttackData`).
 - `scripts/control/`: controladores (jugador, bot quieto, IA de la CPU, red). El luchador no sabe quién lo maneja.
 - `scripts/pelea/luchador.gd`: máquina de estados, carga, bloqueo, hurtboxes y dibujo del luchador.
@@ -83,7 +83,7 @@ Los ataques 6 a 9 (agarre, especial 1, especial 2 y ulti) siempre dicen algo: `d
 
 ## Doble salto
 `saltos_extra = 1` en el CharacterData. El segundo salto es más corto (70% del normal, o `fuerza_doble_salto`).
-Lo tienen Franco e Ian; lo van a tener: Fede, Katana, Mateo y Tizi (marcado en `EQUIPO`). Gonza no, y salta más bajo que el resto.
+Lo tienen Franco, Ian, Katana y Tizi; lo van a tener: Fede y Mateo (marcado en `EQUIPO`). Gonza no, y salta más bajo que el resto.
 
 
 ## Mecánicas especiales (opciones de `AttackData`)
@@ -96,4 +96,6 @@ Lo tienen Franco e Ian; lo van a tener: Fede, Katana, Mateo y Tizi (marcado en `
 - `enchufa_frames` y `roba_medidor`: el Corte Pendrive de Katana deja al rival trabado con "Copiando…", lo expulsa y le roba barra de ulti.
 - `corte_pantalla`: la ulti de Katana parte la pantalla a la mitad (shader en `pelea.gd`).
 - `anim`: tira propia del ataque (Paquetazo de Elias, especiales de Katana).
+- `transforma` (ulti de Tizi, "Modo Super Pachoncito"): recupera vida y por `transformacion_frames` va más rápido y cambia ataques (`ataques_transformado` en CharacterData). Usa los sprites de `personajes/Tizi/sprites_traje/`; si falta alguno, el normal con tinte dorado. Si lo noquean, se corta.
+- Rango de especiales: si el dash espera a la preparación (`anim_activo`, `dialogo_al_activar`, `secuencia`), solo cuenta el tiempo activo, igual que en la pelea.
 - Bloqueo de ultis: `no_bloqueable` (rayo de Franco: se esquiva agachado o muy alto; moto de Ian: solo saltando), `solo_bloqueo_bajo` (corte de Katana: solo agachado y bloqueando), `chip_por_golpe` (Gonza: 75% el 1er golpe bloqueado y 100% los demás; Elias: 100%) y `cancela_tras_bloqueos` (Elias: 2 bloqueados seguidos cortan la ráfaga).

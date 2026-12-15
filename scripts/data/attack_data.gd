@@ -100,6 +100,9 @@ enum Nivel { ALTO, MEDIO, BAJO }
 ## Segundo diálogo: reemplaza al primero cuando termina la preparación
 ## (ulti de Katana: "Corte..." y al cortar "...¡de impuestos!").
 @export var dialogo_activo: String = ""
+## Transformación (ulti de Tizi): al terminar la preparación activa el modo
+## transformado del personaje (ver CharacterData.transformacion_*).
+@export var transforma: bool = false
 
 @export_group("Bloqueo de ultis")
 ## No se puede bloquear: solo se esquiva (rayo de Franco, moto de Ian).
@@ -131,3 +134,5 @@ enum Nivel { ALTO, MEDIO, BAJO }
 @export var proyectil_sprite: String = "proyectil"
 ## Corre la caja de golpe del proyectil respecto de donde se dibuja (moto de Ian).
 @export var proyectil_caja_offset: Vector2 = Vector2.ZERO
+## Hasta dónde llega el proyectil, para la stat de Rango (0 = lejos, 560 px).
+@export var proyectil_alcance: float = 0.0

@@ -121,7 +121,7 @@ func _armar_slots() -> void:
 	var jugables := {
 		"gonza": PersonajeGonza.crear(), "franco": PersonajeFranco.crear(),
 		"elias": PersonajeElias.crear(), "ian": PersonajeIan.crear(),
-		"katana": PersonajeKatana.crear(),
+		"katana": PersonajeKatana.crear(), "tizi": PersonajeTizi.crear(),
 	}
 	var n_relleno := 0
 	for e: Dictionary in EQUIPO:

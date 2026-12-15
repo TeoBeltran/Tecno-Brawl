@@ -30,6 +30,12 @@ func tick() -> void:
 
 func _draw() -> void:
 	var fuente := ThemeDB.fallback_font
+	# Transformación (ulti de Tizi): segundos que le quedan, arriba de la cabeza.
+	for l in pelea.luchadores:
+		if l.transformado():
+			var seg := ceili(l.transformado_frames / 60.0)
+			var p_t := l.position + Vector2(0, -l.alto() - 70)
+			draw_string(fuente, p_t + Vector2(-60, 0), "⚡ %d" % seg, HORIZONTAL_ALIGNMENT_CENTER, 120, 26, Color(1.0, 0.85, 0.25))
 	# Corte Pendrive: barrita de "Copiando…" arriba del rival enchufado.
 	for l in pelea.luchadores:
 		if l.enchufe_frames > 0 and l.rival:

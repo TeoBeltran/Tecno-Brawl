@@ -134,7 +134,7 @@ static func crear() -> CharacterData:
 		"startup": 10, "active": 36, "recovery": 14,
 		"hitstun": 22, "blockstun": 14, "hitstop": 8,
 		"hitbox": Rect2(-30, -100, 110, 100), "empuje": 12.0,
-		"dash_velocidad": 8.7, "armadura": 1, "inmune_proyectiles": true,
+		"dash_velocidad": 11.1, "armadura": 1, "inmune_proyectiles": true,
 		"anim_activo": "caparazon",
 		"cooldown": 180, "medidor_al_usar": 3.0,
 	})

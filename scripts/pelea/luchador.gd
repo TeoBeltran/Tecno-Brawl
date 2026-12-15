@@ -69,6 +69,8 @@ var enchufe_total := 0
 ## cuántos seguidos le bloquearon (para el bloqueo de las ultis).
 var golpes_dados := 0
 var bloqueos_seguidos := 0
+## Transformación (ulti de Tizi): frames que le quedan transformado.
+var transformado_frames := 0
 
 ## Qué animación de sprite usa cada "pose" de ataque.
 const ANIM_DE_POSE := {
@@ -107,6 +109,7 @@ func reiniciar(x: float, mirar: int) -> void:
 	frames_ko_suelo = 0
 	lentitud_frames = 0
 	lentitud_factor = 1.0
+	transformado_frames = 0
 	queue_redraw()
 
 
@@ -157,6 +160,8 @@ func tick() -> void:
 		frames_festejo += 1
 	if estado == Estado.KO and en_suelo:
 		frames_ko_suelo += 1
+	if transformado_frames > 0:
+		transformado_frames -= 1
 	if lentitud_frames > 0:
 		lentitud_frames -= 1
 		if lentitud_frames == 0:
@@ -207,7 +212,7 @@ func _volver_neutral() -> void:
 
 
 func _vel_caminar() -> float:
-	return VELOCIDAD_CAMINAR_BASE * datos.velocidad_movimiento * lentitud_factor
+	return VELOCIDAD_CAMINAR_BASE * vel_movimiento() * lentitud_factor
 
 
 func _mirar_al_rival() -> void:
@@ -291,12 +296,12 @@ func _intentar_acciones(en_aire: bool) -> bool:
 		if e1 >= 2 or (e1 >= 0 and e2 >= 0):
 			buffer.erase("especial_1")
 			if cooldowns.get("especial_1", 0) <= 0:
-				_iniciar_ataque(datos.ataque("especial_1"))
+				_iniciar_ataque(_ataque("especial_1"))
 				return true
 		elif e2 >= 2:
 			buffer.erase("especial_2")
 			if cooldowns.get("especial_2", 0) <= 0:
-				_iniciar_ataque(datos.ataque("especial_2"))
+				_iniciar_ataque(_ataque("especial_2"))
 				return true
 
 	# Piña, patada y agarre (piña + patada).
@@ -307,20 +312,20 @@ func _intentar_acciones(en_aire: bool) -> bool:
 	if ep >= 0 and ek >= 0 and not en_aire:
 		buffer.erase("pina")
 		buffer.erase("patada")
-		_iniciar_ataque(datos.ataque("agarre"))
+		_iniciar_ataque(_ataque("agarre"))
 		return true
 	if en_aire:
 		var id := "pina" if ep >= 0 else "patada"
 		buffer.erase(id)
 		# Si el personaje tiene versión aérea (pina_aire / patada_aire), usa esa.
-		var aereo := datos.ataque(id + "_aire")
-		_iniciar_ataque(aereo if aereo else datos.ataque(id))
+		var aereo := _ataque(id + "_aire")
+		_iniciar_ataque(aereo if aereo else _ataque(id))
 		return true
 	# Agachado, piña o patada hacen el golpe bajo: así no se para de golpe.
 	if inp.abajo:
 		buffer.erase("pina")
 		buffer.erase("patada")
-		_iniciar_ataque(datos.ataque("patada_baja"))
+		_iniciar_ataque(_ataque("patada_baja"))
 		return true
 	boton_carga = "pina" if ep >= 0 else "patada"
 	buffer.erase(boton_carga)
@@ -331,7 +336,7 @@ func _intentar_acciones(en_aire: bool) -> bool:
 
 func _lanzar_ulti() -> void:
 	medidor = 0.0
-	_iniciar_ataque(datos.ataque("ulti"))
+	_iniciar_ataque(_ataque("ulti"))
 	if pelea:
 		pelea.anunciar_ulti(self)
 
@@ -342,12 +347,12 @@ func _tick_carga() -> void:
 	var otro := "patada" if boton_carga == "pina" else "pina"
 	if frame_estado <= 4 and _edad(otro) >= 0:
 		buffer.erase(otro)
-		_iniciar_ataque(datos.ataque("agarre"))
+		_iniciar_ataque(_ataque("agarre"))
 		return
 	var sostenido := inp.pina if boton_carga == "pina" else inp.patada
 	if not sostenido or frame_estado >= datos.frames_carga_max:
 		var cargado := frame_estado >= datos.frames_umbral_carga
-		_iniciar_ataque(datos.ataque(boton_carga + ("_cargada" if cargado else "")))
+		_iniciar_ataque(_ataque(boton_carga + ("_cargada" if cargado else "")))
 
 
 func carga_lista() -> bool:
@@ -358,7 +363,7 @@ func _iniciar_ataque(a: AttackData) -> void:
 	if a == null:
 		return
 	ataque_actual = a
-	var va := datos.velocidad_ataque * lentitud_factor
+	var va := vel_ataque() * lentitud_factor
 	f_startup = maxi(1, roundi(a.startup / va))
 	f_active = maxi(1, roundi(a.active / va))
 	f_recovery = maxi(1, roundi(a.recovery / va))
@@ -423,7 +428,7 @@ func _tick_ataque() -> void:
 	# Los combos encadenados (ulti de Elias) también esperan a terminar la pausa.
 	var desde := f_startup if (a.anim_activo != "" or a.dialogo_al_activar or a.secuencia.size() > 0) else 0
 	if a.dash_velocidad != 0.0 and f > desde and f <= f_startup + f_active:
-		vel.x = a.dash_velocidad * mirando * datos.velocidad_movimiento
+		vel.x = a.dash_velocidad * mirando * vel_movimiento()
 	elif en_suelo:
 		vel.x = move_toward(vel.x, 0.0, 1.5)
 
@@ -431,6 +436,9 @@ func _tick_ataque() -> void:
 	if a.ralentiza_al_usar and rival and f <= f_startup + f_active:
 		rival.lentitud_frames = maxi(rival.lentitud_frames, a.ralentiza_frames)
 		rival.lentitud_factor = a.ralentiza_factor
+
+	if f == f_startup + 1 and a.transforma:
+		transformar()
 
 	if f == f_startup + 1 and a.dialogo_activo != "" and pelea:
 		pelea.efectos.dialogo(self, a.dialogo_activo, 80)
@@ -513,6 +521,39 @@ func _aterrizar() -> void:
 
 # ------------------------------------------------------------------ recibir
 
+## Ataque por id: si está transformado y ese ataque cambia, el transformado.
+func _ataque(id: String) -> AttackData:
+	if transformado_frames > 0 and datos.ataques_transformado.has(id):
+		return datos.ataques_transformado[id]
+	return datos.ataque(id)
+
+
+func transformado() -> bool:
+	return transformado_frames > 0
+
+
+func vel_ataque() -> float:
+	return datos.velocidad_ataque + (datos.transformacion_vel if transformado() else 0.0)
+
+
+func vel_movimiento() -> float:
+	return datos.velocidad_movimiento + (datos.transformacion_vel if transformado() else 0.0)
+
+
+## Ulti de Tizi: recupera vida (sin pasar el máximo), reinicia los cooldowns y
+## queda transformado transformacion_frames frames de pelea.
+func transformar() -> void:
+	var antes := vida
+	vida = minf(datos.vida_maxima, vida + datos.transformacion_cura)
+	transformado_frames = datos.transformacion_frames
+	for k in cooldowns.keys():
+		cooldowns[k] = 0
+	if pelea:
+		pelea.efectos.texto("+%d" % int(vida - antes), position + Vector2(0, -alto() - 40), Color(0.5, 1.0, 0.5), 30, 60)
+		pelea.temblar(10, 6.0)
+	Sonido.tocar("ulti")
+
+
 ## Corta el ataque y pasa a la recuperación (ulti de Elias bloqueada 2 veces).
 func cortar_ataque() -> void:
 	if estado != Estado.ATACANDO:
@@ -551,7 +592,7 @@ func _expulsar() -> void:
 ## En un combo encadenado, el ataque del golpe que toca ahora; si no, el ataque actual.
 func ataque_golpe() -> AttackData:
 	if ataque_actual and ataque_actual.secuencia.size() > 0 and sec_idx >= 0:
-		var sub := datos.ataque(String(ataque_actual.secuencia[sec_idx]))
+		var sub := _ataque(String(ataque_actual.secuencia[sec_idx]))
 		if sub:
 			return sub
 	return ataque_actual
@@ -585,6 +626,7 @@ func recibir_golpe(a: AttackData, dir: int) -> void:
 	mirando = -dir
 	enchufe_frames = 0
 	if vida <= 0.0:
+		transformado_frames = 0  # si lo noquean en modo Super Pachoncito, cae con su ropa
 		_cambiar(Estado.KO, true)
 		vel = Vector2(dir * 9.0, -13.0)
 		en_suelo = false
@@ -680,6 +722,8 @@ func _color() -> Color:
 	var c := datos.color_p1 if jugador == 1 else datos.color_p2
 	if lentitud_frames > 0:
 		c = c.lerp(Color(0.6, 0.4, 1.0), 0.45)
+	if transformado():
+		c = c.lerp(Color(1.0, 0.85, 0.25), 0.55)
 	return c
 
 
@@ -703,6 +747,8 @@ func _draw() -> void:
 		draw_circle(Vector2(0, -90), 70.0 + pulso * 8.0, col_aura)
 	if estado == Estado.ATACANDO and ataque_actual and ataque_actual.id == "ulti":
 		draw_circle(Vector2(0, -90), 85.0, Color(1.0, 0.9, 0.3, 0.25))
+	if transformado():
+		_dibujar_aura_dorada()
 
 	if not datos.sprites.is_empty():
 		_dibujar_sprite()
@@ -715,6 +761,23 @@ func _draw() -> void:
 	_dibujar_figura(p, c, oscuro)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	_dibujar_extras()
+
+
+## Aura dorada estilo súper saiyajin mientras está transformado.
+func _dibujar_aura_dorada() -> void:
+	var t := frame_estado + transformado_frames
+	var alto_c := alto()
+	for i in 9:
+		var fase := t * 0.25 + i * 0.7
+		var x := (i - 4) * 14.0 + sin(fase) * 5.0
+		var llama := 40.0 + 25.0 * (0.5 + 0.5 * sin(fase * 1.7))
+		var base := Vector2(x, -8)
+		var punta := Vector2(x * 0.7, -alto_c - llama)
+		draw_colored_polygon(PackedVector2Array([base + Vector2(-16, 0), punta, base + Vector2(16, 0)]), Color(1.0, 0.85, 0.2, 0.22))
+	var pulso := 0.5 + 0.5 * sin(t * 0.3)
+	draw_set_transform(Vector2(0, -alto_c / 2.0), 0.0, Vector2(0.75, 1.15))
+	draw_circle(Vector2.ZERO, alto_c * 0.55 + pulso * 6.0, Color(1.0, 0.9, 0.35, 0.18))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 ## Cosas que se dibujan encima del personaje: carga y rayo de la ulti, y el
@@ -774,6 +837,8 @@ func _dibujar_rayo(h: Rect2) -> void:
 ## Frame i de una animación; si el personaje no la tiene, usa "idle".
 func _frame(nombre: String, i := 0) -> Texture2D:
 	var lista: Array = datos.sprites.get(nombre, [])
+	if transformado() and datos.sprites_transformado.has(nombre):
+		lista = datos.sprites_transformado[nombre]
 	if lista.is_empty():
 		lista = datos.sprites.get("idle", [])
 	if lista.is_empty():
@@ -787,6 +852,8 @@ func _dibujar_sprite() -> void:
 	var anim := "idle"
 	var idx := int(frame_estado / 10.0) % 4
 	var tinte := Color.WHITE
+	if transformado() and not datos.sprites_transformado.has("idle"):
+		tinte = Color(1.0, 0.9, 0.55)  # sin sprites de traje: tinte dorado
 	match estado:
 		Estado.QUIETO:
 			if festejando:

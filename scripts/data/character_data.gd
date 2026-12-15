@@ -9,6 +9,15 @@ extends Resource
 ## Divide los frames de cada ataque (1.2 = pega un 20% más rápido).
 @export var velocidad_ataque: float = 1.0
 @export var fuerza_salto: float = 17.0
+## Transformación (ulti de Tizi): cuánto dura (frames de pelea), cuánto suma a
+## cada velocidad, cuánta vida recupera, qué ataques cambia mientras dura (id ->
+## AttackData) y los sprites que usa (si no tiene, usa los normales con tinte dorado).
+var transformacion_frames := 0
+var transformacion_vel := 0.0
+var transformacion_cura := 0.0
+var ataques_transformado := {}
+var sprites_transformado := {}
+
 ## Frase que dice al meter 3 golpes en pocos segundos (vacía = no dice nada).
 @export var dialogo_combo: String = ""
 ## Saltos extra en el aire (1 = doble salto).
@@ -111,9 +120,14 @@ func stat_rango_especial() -> float:
 		if a == null:
 			continue
 		if a.es_proyectil:
-			alcance += 560.0
+			alcance += a.proyectil_alcance if a.proyectil_alcance > 0.0 else 560.0
 		else:
-			var dash := absf(a.dash_velocidad) * velocidad_movimiento * (a.startup + a.active) / velocidad_ataque
+			# Igual que en la pelea: si el dash espera a la preparación (caparazón,
+			# moonwalk, auto), solo cuenta el tiempo activo.
+			var frames := a.startup + a.active
+			if a.anim_activo != "" or a.dialogo_al_activar or a.secuencia.size() > 0:
+				frames = a.active
+			var dash := absf(a.dash_velocidad) * velocidad_movimiento * frames / velocidad_ataque
 			alcance += a.hitbox.position.x + a.hitbox.size.x + dash
 		n += 1
 	if n == 0:
