@@ -11,10 +11,25 @@ const LIMITE_DER := 1240.0
 const ROUNDS_PARA_GANAR := 2
 const TIEMPO_ROUND := 99
 const OPCIONES_PAUSA: Array[String] = ["Continuar", "Controles", "Reiniciar pelea", "Volver al menú"]
+## Online el menú no frena la pelea (el rival sigue jugando).
+const OPCIONES_MENU_ONLINE: Array[String] = ["Continuar", "Controles", "Salir de la partida"]
 
 ## Personajes elegidos en la selección. Si vienen vacíos, se usa el Genérico.
 var datos_p1: CharacterData
 var datos_p2: CharacterData
+
+## Online (LAN): las dos PCs simulan la misma pelea a la par (ver Lockstep).
+var online := false
+var sync: Lockstep
+## Frames de pelea simulados (igual en las dos PCs; no usar Engine.get_physics_frames()).
+var frame_sim := 0
+## Frames seguidos esperando los botones del rival (si son muchos se avisa en pantalla).
+var esperando_frames := 0
+var revancha: Array[bool] = [false, false]
+var desincronizado := false
+var saliendo := false
+var _hashes := {}
+var opciones_pausa: Array[String] = OPCIONES_PAUSA
 
 var mundo: Node2D
 var efectos: CapaEfectos
@@ -80,11 +95,18 @@ func _ready() -> void:
 		datos_p1 = PersonajeGenerico.crear()
 	if datos_p2 == null:
 		datos_p2 = PersonajeGenerico.crear()
+	# Para jugar 2 jugadores en la misma PC alcanza con cambiar el del J2 por ControladorJugador.new(2).
+	var c1: Controlador = ControladorJugador.new(1)
+	var c2: Controlador = ControladorBotQuieto.new()
+	if online:
+		c1 = ControladorRed.new()
+		c2 = ControladorRed.new()
+		sync = Lockstep.new(Red.lado_local())
+		opciones_pausa = OPCIONES_MENU_ONLINE
 	var p1 := Luchador.new()
-	p1.configurar(datos_p1, 1, ControladorJugador.new(1))
+	p1.configurar(datos_p1, 1, c1)
 	var p2 := Luchador.new()
-	# Para jugar 2 jugadores alcanza con cambiar esto por ControladorJugador.new(2).
-	p2.configurar(datos_p2, 2, ControladorBotQuieto.new())
+	p2.configurar(datos_p2, 2, c2)
 	p1.rival = p2
 	p2.rival = p1
 	p1.pelea = self
@@ -126,6 +148,8 @@ func _ready() -> void:
 
 
 func nombre_jugador(j: int) -> String:
+	if online:
+		return Red.nombre_jugador(j)
 	if j == 1:
 		return "J1"
 	return "BOT" if luchadores[1].controlador is ControladorBotQuieto else "J2"
@@ -137,6 +161,7 @@ func _empezar_partida() -> void:
 	victorias[0] = 0
 	victorias[1] = 0
 	round_num = 1
+	revancha = [false, false]
 	for l in luchadores:
 		l.medidor = 0.0
 	_empezar_round()
@@ -184,6 +209,9 @@ func _physics_process(_delta: float) -> void:
 	if Input.is_action_just_pressed("debug_cajas"):
 		mostrar_cajas = not mostrar_cajas
 		efectos.queue_redraw()
+	if online:
+		_physics_online()
+		return
 
 	if pausado:
 		_tick_pausa()
@@ -198,7 +226,41 @@ func _physics_process(_delta: float) -> void:
 			Sonido.tocar("menu_abrir")
 			hud.queue_redraw()
 		return
+	_paso()
 
+
+## Online: Esc abre un menú pero la pelea NO se frena (el otro sigue jugando).
+## Mientras el menú está abierto tu luchador no recibe botones.
+func _physics_online() -> void:
+	if saliendo:
+		return
+	var en_menu := pausado
+	if pausado:
+		_tick_pausa()
+		if saliendo:
+			return
+	elif Input.is_action_just_pressed("pausa"):
+		pausado = true
+		opcion_pausa = 0
+		Sonido.tocar("menu_abrir")
+	sync.muestrear(en_menu or pausado)
+	if not sync.listo():
+		esperando_frames += 1
+		hud.queue_redraw()
+		return
+	esperando_frames = 0
+	var inputs := sync.inputs()
+	(luchadores[0].controlador as ControladorRed).actual = inputs[0]
+	(luchadores[1].controlador as ControladorRed).actual = inputs[1]
+	_paso()
+	_chequear_sincronia()
+	sync.avanzar()
+
+
+## Un frame de pelea. Todo lo que pasa acá tiene que dar igual en las dos PCs
+## (online): nada de azar ni de leer el teclado directo.
+func _paso() -> void:
+	frame_sim += 1
 	efectos.tick()
 	_tick_temblor()
 	_tick_corte()
@@ -237,7 +299,7 @@ func _physics_process(_delta: float) -> void:
 			if frames_estado >= 210:  # 1 segundo más de espera entre rounds
 				_siguiente_round()
 		EstadoPelea.FIN_PARTIDA:
-			if Input.is_action_just_pressed("ui_accept"):
+			if _quieren_revancha():
 				_empezar_partida()
 				return
 
@@ -342,11 +404,15 @@ func _siguiente_round() -> void:
 			titulo = "¡GANA %s!" % nombre_jugador(1)
 		elif gana2 and not gana1:
 			titulo = "¡GANA %s!" % nombre_jugador(2)
-		_mostrar_mensaje(titulo, "Enter: revancha    ·    Esc: menú", 999999)
-		# Desde el punto de vista del J1
-		if gana1 and not gana2:
+		var sub := "A o Enter: revancha    ·    Esc: menú" if online else "Enter: revancha    ·    Esc: menú"
+		_mostrar_mensaje(titulo, sub, 999999)
+		# Desde el punto de vista de quien juega en esta PC
+		var yo := Red.lado_local() if online else 1
+		var gane := (gana1 and not gana2 and yo == 1) or (gana2 and not gana1 and yo == 2)
+		var perdi := (gana1 and not gana2 and yo == 2) or (gana2 and not gana1 and yo == 1)
+		if gane:
 			Sonido.tocar("voz_ganaste")
-		elif gana2 and not gana1:
+		elif perdi:
 			Sonido.tocar("voz_perdiste")
 		else:
 			Sonido.tocar("voz_empate")
@@ -513,7 +579,7 @@ const COMBO_DIALOGO_FRAMES := 120
 func _chequear_dialogo_combo(l: Luchador) -> void:
 	if l.datos.dialogo_combo == "":
 		return
-	var ahora := Engine.get_physics_frames()
+	var ahora := frame_sim
 	l.golpes_recientes.append(ahora)
 	while not l.golpes_recientes.is_empty() and ahora - l.golpes_recientes[0] > COMBO_DIALOGO_FRAMES:
 		l.golpes_recientes.pop_front()
@@ -682,23 +748,73 @@ func _tick_pausa() -> void:
 		Sonido.tocar("menu_cerrar")
 		return
 	if Input.is_action_just_pressed("ui_up") or Input.is_action_just_pressed("p1_arriba"):
-		opcion_pausa = posmod(opcion_pausa - 1, OPCIONES_PAUSA.size())
+		opcion_pausa = posmod(opcion_pausa - 1, opciones_pausa.size())
 		Sonido.tocar("menu_mover")
 	if Input.is_action_just_pressed("ui_down") or Input.is_action_just_pressed("p1_abajo"):
-		opcion_pausa = posmod(opcion_pausa + 1, OPCIONES_PAUSA.size())
+		opcion_pausa = posmod(opcion_pausa + 1, opciones_pausa.size())
 		Sonido.tocar("menu_mover")
 	if Input.is_action_just_pressed("ui_accept") or Input.is_action_just_pressed("p1_pina"):
 		Sonido.tocar("menu_elegir")
-		match opcion_pausa:
-			0:
+		match opciones_pausa[opcion_pausa]:
+			"Continuar":
 				pausado = false
-			1:
+			"Controles":
 				viendo_controles = true
 				controles.visible = true
 				controles.queue_redraw()
-			2:
+			"Reiniciar pelea":
 				pausado = false
 				_empezar_partida()
-			3:
+			"Volver al menú":
 				pausado = false
 				volver_al_menu.emit()
+			"Salir de la partida":
+				pausado = false
+				saliendo = true
+				volver_al_menu.emit()
+
+
+# ------------------------------------------------------------------ online
+
+## Fin de la partida: revancha. Offline con Enter; online tienen que aceptar
+## los dos (A o Enter), y se lee de los botones que viajaron por la red.
+func _quieren_revancha() -> bool:
+	if not online:
+		return Input.is_action_just_pressed("ui_accept")
+	var cambio := false
+	for i in 2:
+		var inp := (luchadores[i].controlador as ControladorRed).actual
+		if not revancha[i] and ("aceptar" in inp.presionados or "pina" in inp.presionados):
+			revancha[i] = true
+			cambio = true
+	if cambio:
+		Sonido.tocar("menu_elegir")
+		if revancha[0] and revancha[1]:
+			return true
+		var quien := 1 if revancha[0] else 2
+		var yo := Red.lado_local()
+		if quien == yo:
+			submensaje = "Esperando que %s acepte la revancha…    ·    Esc: menú" % nombre_jugador(3 - yo)
+		else:
+			submensaje = "¡%s quiere la revancha!  A o Enter: aceptar    ·    Esc: menú" % nombre_jugador(quien)
+	return false
+
+
+## Cada 60 frames las dos PCs comparan un resumen del estado. Si no coinciden,
+## algo de la pelea no está dando igual en las dos (se avisa en pantalla).
+func _chequear_sincronia() -> void:
+	var f := sync.frame
+	if f % 60 == 0:
+		var datos := [tiempo, victorias[0], victorias[1], estado]
+		for l in luchadores:
+			datos.append_array([l.position, l.vida, l.medidor, l.estado])
+		var h := hash(datos)
+		_hashes[f] = h
+		Red.enviar_hash(f, h)
+	for k: int in _hashes.keys():
+		if Red.hashes_rival.has(k):
+			if Red.hashes_rival[k] != _hashes[k] and not desincronizado:
+				desincronizado = true
+				push_warning("Tecno Brawl LAN: las PCs se desincronizaron en el frame %d" % k)
+			_hashes.erase(k)
+			Red.hashes_rival.erase(k)

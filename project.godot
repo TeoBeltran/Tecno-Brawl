@@ -19,6 +19,7 @@ config/icon="res://icon.svg"
 
 Controles="*res://scripts/core/controles.gd"
 Sonido="*res://scripts/core/sonido.gd"
+Red="*res://scripts/core/red.gd"
 
 [display]
 

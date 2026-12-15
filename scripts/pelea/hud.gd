@@ -26,9 +26,22 @@ func _draw() -> void:
 	_dibujar_tiempo()
 	if not pelea.pausado:
 		_dibujar_mensajes()
-	_texto("Esc: pausa    ·    F1: ver hitboxes", CENTRO, 708, 14, Color(1, 1, 1, 0.45), 3)
+	if pelea.online:
+		_texto("Esc: menú (la pelea no se pausa)    ·    F1: ver hitboxes", CENTRO, 708, 14, Color(1, 1, 1, 0.45), 3)
+		_dibujar_estado_red()
+	else:
+		_texto("Esc: pausa    ·    F1: ver hitboxes", CENTRO, 708, 14, Color(1, 1, 1, 0.45), 3)
 	if pelea.pausado and not pelea.viendo_controles:
 		_dibujar_pausa()
+
+
+## Online: avisos de la conexión.
+func _dibujar_estado_red() -> void:
+	if pelea.esperando_frames > 20:
+		var p := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.01)
+		_texto("Esperando al rival…", CENTRO, 130, 26, Color(1, 1, 1, p), 6)
+	if pelea.desincronizado:
+		_texto("⚠ Las PCs se desincronizaron (¿tienen la misma versión?)", CENTRO, 108, 18, Color(1.0, 0.5, 0.3), 4)
 
 
 func _dibujar_jugador(i: int) -> void:
@@ -120,10 +133,12 @@ func _dibujar_mensajes() -> void:
 
 func _dibujar_pausa() -> void:
 	draw_rect(Rect2(0, 0, 1280, 720), Color(0, 0, 0, 0.6))
-	_texto("PAUSA", CENTRO, 250, 72, Color.WHITE, 10)
-	for k in Pelea.OPCIONES_PAUSA.size():
+	_texto("MENÚ" if pelea.online else "PAUSA", CENTRO, 250, 72, Color.WHITE, 10)
+	if pelea.online:
+		_texto("La pelea sigue: tu luchador no se mueve mientras este menú está abierto", CENTRO, 290, 18, Color(1.0, 0.75, 0.5), 4)
+	for k in pelea.opciones_pausa.size():
 		var elegida := k == pelea.opcion_pausa
-		var t := (">  %s  <" if elegida else "%s") % Pelea.OPCIONES_PAUSA[k]
+		var t := (">  %s  <" if elegida else "%s") % pelea.opciones_pausa[k]
 		_texto(t, CENTRO, 330 + k * 56, 34, Color(1.0, 0.85, 0.2) if elegida else Color(0.8, 0.8, 0.85))
 	_texto("↑ ↓ para elegir · Enter o A para aceptar · Esc para volver", CENTRO, 580, 18, Color(1, 1, 1, 0.6), 3)
 

@@ -1,11 +1,13 @@
 class_name MenuPrincipal
 extends Control
-## Menú principal: Jugar (1P vs bot), Controles y Salir.
+## Menú principal: Jugar (1P vs bot), Jugar en LAN, Controles y Salir.
 
 signal jugar
+signal lan
 
 var botones: Array[Button] = []
 var controles: PantallaControles
+var boton_controles: Button
 var listo := false  # para que el foco inicial no haga sonido
 var frame_abierto := -1
 
@@ -48,8 +50,12 @@ func _ready() -> void:
 	b_jugar.pressed.connect(func() -> void:
 		Sonido.tocar("menu_elegir")
 		jugar.emit())
-	var b_controles := _boton("CONTROLES", caja)
-	b_controles.pressed.connect(_abrir_controles)
+	var b_lan := _boton("JUGAR EN LAN", caja)
+	b_lan.pressed.connect(func() -> void:
+		Sonido.tocar("menu_elegir")
+		lan.emit())
+	boton_controles = _boton("CONTROLES", caja)
+	boton_controles.pressed.connect(_abrir_controles)
 	var b_salir := _boton("SALIR", caja)
 	b_salir.pressed.connect(func() -> void: get_tree().quit())
 	caja.add_child(_espacio(10))
@@ -103,7 +109,7 @@ func _process(_delta: float) -> void:
 	if controles.visible and Engine.get_process_frames() > frame_abierto and PantallaControles.quiere_cerrar():
 		controles.visible = false
 		Sonido.tocar("menu_volver")
-		botones[1].grab_focus.call_deferred()
+		boton_controles.grab_focus.call_deferred()
 
 
 func _unhandled_input(event: InputEvent) -> void:

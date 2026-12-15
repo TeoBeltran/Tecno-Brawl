@@ -1,5 +1,5 @@
 extends Node
-## Escena raíz: cambia entre el menú, la selección de personaje y la pelea.
+## Escena raíz: cambia entre el menú, el menú LAN, la selección de personaje y la pelea.
 ## Entre pantallas hace una transición: fundido a negro, un título sobre la
 ## pantalla oscura y fundido de vuelta a la pantalla nueva.
 
@@ -9,6 +9,10 @@ const FUNDIDO_ENTRADA := 0.25 # segundos hasta ver la pantalla nueva
 
 var actual: Node
 var en_transicion := false
+## Si piden otra pantalla en medio de una transición, queda en cola: [nodo, título, sub].
+var cola: Array = []
+## True en las pantallas conectadas a otra PC (selección y pelea LAN).
+var en_online := false
 
 var capa: CanvasLayer
 var negro: ColorRect
@@ -18,9 +22,9 @@ var subtitulo: Label
 
 func _ready() -> void:
 	_armar_transicion()
+	Red.desconectado.connect(_al_desconectarse)
 	# Al abrir el juego el menú aparece directo, sin transición.
-	var menu := MenuPrincipal.new()
-	menu.jugar.connect(ir_a_seleccion)
+	var menu := _nuevo_menu()
 	actual = menu
 	add_child(menu)
 
@@ -58,7 +62,10 @@ func _label(tam: int, col: Color, y: float) -> Label:
 ## arranca su cuenta mientras está todo negro).
 func _cambiar_a(nodo: Node, t: String, sub := "") -> void:
 	if en_transicion:
-		nodo.free()
+		# Queda para cuando termine la transición actual (la última gana).
+		if not cola.is_empty():
+			(cola[0] as Node).free()
+		cola = [nodo, t, sub]
 		return
 	en_transicion = true
 	if actual:
@@ -84,13 +91,24 @@ func _cambiar_a(nodo: Node, t: String, sub := "") -> void:
 	tw.parallel().tween_property(subtitulo, "modulate:a", 0.0, 0.15)
 	tw.tween_callback(func() -> void: nodo.process_mode = Node.PROCESS_MODE_INHERIT)
 	tw.tween_property(negro, "modulate:a", 0.0, FUNDIDO_ENTRADA)
-	tw.tween_callback(func() -> void: en_transicion = false)
+	tw.tween_callback(func() -> void:
+		en_transicion = false
+		if not cola.is_empty():
+			var c := cola
+			cola = []
+			_cambiar_a(c[0], c[1], c[2]))
+
+
+func _nuevo_menu() -> MenuPrincipal:
+	var menu := MenuPrincipal.new()
+	menu.jugar.connect(ir_a_seleccion)
+	menu.lan.connect(ir_a_menu_lan)
+	return menu
 
 
 func ir_al_menu() -> void:
-	var menu := MenuPrincipal.new()
-	menu.jugar.connect(ir_a_seleccion)
-	_cambiar_a(menu, "TECNO BRAWL 2")  # volviendo de la selección o de la pelea
+	en_online = false
+	_cambiar_a(_nuevo_menu(), "TECNO BRAWL 2")  # volviendo de la selección o de la pelea
 
 
 func ir_a_seleccion() -> void:
@@ -106,3 +124,45 @@ func ir_a_pelea(datos_p1: CharacterData, datos_p2: CharacterData) -> void:
 	pelea.datos_p2 = datos_p2
 	pelea.volver_al_menu.connect(ir_al_menu)
 	_cambiar_a(pelea, "%s  VS  %s" % [datos_p1.nombre.to_upper(), datos_p2.nombre.to_upper()], "¡A pelear!")
+
+
+# ------------------------------------------------------------------ LAN
+
+func ir_a_menu_lan(aviso := "") -> void:
+	en_online = false
+	var m := MenuLan.new()
+	m.aviso_inicial = aviso
+	m.conectado.connect(ir_a_seleccion_online)
+	m.volver.connect(ir_al_menu)
+	_cambiar_a(m, "JUGAR EN LAN", aviso)
+
+
+func ir_a_seleccion_online() -> void:
+	en_online = true
+	var sel := SeleccionPersonaje.new()
+	sel.online = true
+	sel.elegido.connect(ir_a_pelea_online)
+	sel.volver.connect(_salir_de_online)
+	_cambiar_a(sel, "SELECCIÓN DE PERSONAJE", "%s  vs  %s" % [Red.nombre_jugador(1), Red.nombre_jugador(2)])
+
+
+func ir_a_pelea_online(datos_p1: CharacterData, datos_p2: CharacterData) -> void:
+	var pelea := Pelea.new()
+	pelea.online = true
+	pelea.datos_p1 = datos_p1
+	pelea.datos_p2 = datos_p2
+	pelea.volver_al_menu.connect(_salir_de_online)
+	_cambiar_a(pelea, "%s  VS  %s" % [datos_p1.nombre.to_upper(), datos_p2.nombre.to_upper()],
+		"%s  vs  %s" % [Red.nombre_jugador(1), Red.nombre_jugador(2)])
+
+
+## Salir a propósito (Esc en la selección o "Salir de la partida" en la pelea).
+func _salir_de_online() -> void:
+	Red.salir()
+	ir_a_menu_lan()
+
+
+## El rival se fue o se cortó la red.
+func _al_desconectarse(motivo: String) -> void:
+	if en_online:
+		ir_a_menu_lan(motivo)

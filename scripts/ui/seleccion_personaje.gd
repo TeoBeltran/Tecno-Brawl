@@ -5,6 +5,9 @@ extends Control
 ## Fila 1: el equipo de Tecnolar. Fila 2: Aleatorio y personajes futuros.
 ## Se elige en dos pasos: primero tu personaje y después el del bot (CPU).
 ## Esc en el segundo paso vuelve al primero.
+## Online (LAN): cada PC mueve solo su cursor y el del rival llega por la red.
+## El que creó la sala es el J1 (izquierda) y el que se unió el J2 (derecha).
+## Cuando los dos eligieron, el host da la orden de empezar.
 
 signal elegido(datos_p1: CharacterData, datos_p2: CharacterData)
 signal volver
@@ -69,6 +72,10 @@ var frames_confirmado := 0
 var aviso := ""
 var aviso_frames := 0
 
+var online := false
+var lado := 1   # online: 1 = sos el J1 (host), 2 = sos el J2
+var listos: Array[bool] = [false, false]
+
 var datos_silueta: CharacterData
 var preview_p1: Luchador
 var preview_bot: Luchador
@@ -86,6 +93,12 @@ func _ready() -> void:
 
 	preview_p1 = _crear_preview(1, X_P1)
 	preview_bot = _crear_preview(2, X_BOT)
+	if online:
+		lado = Red.lado_local()
+		cursor_bot = 1  # el J2 arranca en Franco
+		Red.cursor_rival.connect(_al_mover_rival)
+		Red.eleccion_rival.connect(_al_elegir_rival)
+		Red.empezar.connect(_al_empezar)
 	_actualizar_previews()
 	Sonido.musica("menu")
 	Sonido.tocar("voz_elegi")
@@ -167,7 +180,7 @@ func _crear_preview(j: int, x: float) -> Luchador:
 func _actualizar_bot() -> void:
 	# Mientras el J1 elige su personaje, el cursor del bot queda quieto en
 	# Aleatorio; en el segundo paso arranca ahí y lo mueve el J1.
-	if fase != 0:
+	if fase != 0 or online:
 		return
 	for i in slots.size():
 		if slots[i].get("aleatorio", false):
@@ -216,9 +229,9 @@ func _process(_delta: float) -> void:
 	if frames % 12 == 0:
 		var js := _jugables()
 		var ruleta: CharacterData = slots[js[int(frames / 12.0) % js.size()]].datos
-		if fase == 0 and slots[cursor].get("aleatorio", false):
+		if not _lista(1) and slots[cursor].get("aleatorio", false):
 			preview_p1.datos = ruleta
-		if not confirmado and slots[cursor_bot].get("aleatorio", false):
+		if not _lista(2) and slots[cursor_bot].get("aleatorio", false):
 			preview_bot.datos = ruleta
 	preview_p1.queue_redraw()
 	preview_bot.queue_redraw()
@@ -232,7 +245,17 @@ func _process(_delta: float) -> void:
 		return
 	# Unos frames de gracia para que la tecla que abrió esta pantalla no elija sola.
 	if frames > 8:
-		_leer_input()
+		if online:
+			_leer_input_online()
+		else:
+			_leer_input()
+
+
+## ¿Ya eligió el lado j (1 = izquierda, 2 = derecha)?
+func _lista(j: int) -> bool:
+	if online:
+		return listos[j - 1]
+	return fase >= 1 if j == 1 else confirmado
 
 
 func _apreto(a: String, b: String) -> bool:
@@ -300,25 +323,195 @@ func _leer_input() -> void:
 			confirmado = true
 
 
+# ------------------------------------------------------------------ online (LAN)
+
+func _mi_cursor() -> int:
+	return cursor if lado == 1 else cursor_bot
+
+
+func _leer_input_online() -> void:
+	var yo := lado - 1
+	if Input.is_action_just_pressed("pausa"):
+		Sonido.tocar("menu_volver")
+		if listos[yo]:
+			# Vuelve a elegir (si el host todavía no arrancó la pelea).
+			listos[yo] = false
+			_vista(lado).festejando = false
+			_actualizar_preview(lado)
+			Red.enviar_eleccion(-1)
+			return
+		set_process(false)
+		volver.emit()
+		return
+	if listos[yo]:
+		return
+
+	var dx := 0
+	var dy := 0
+	if _apreto("p1_izquierda", "ui_left"):
+		dx -= 1
+	if _apreto("p1_derecha", "ui_right"):
+		dx += 1
+	if _apreto("p1_arriba", "ui_up"):
+		dy -= 1
+	if _apreto("p1_abajo", "ui_down"):
+		dy += 1
+	if dx != 0 or dy != 0:
+		var actual := _mi_cursor()
+		var col := posmod(actual % COLUMNAS + dx, COLUMNAS)
+		var fila := posmod(actual / COLUMNAS + dy, FILAS)
+		_poner_cursor(lado, fila * COLUMNAS + col)
+		aviso_frames = 0
+		Sonido.tocar("menu_mover")
+		Red.enviar_cursor(_mi_cursor())
+
+	if _apreto("p1_pina", "ui_accept"):
+		var i := _mi_cursor()
+		if not slots[i].libre:
+			aviso = "PRÓXIMAMENTE"
+			aviso_frames = 50
+			Sonido.tocar("menu_error")
+			return
+		var idx := i
+		if slots[i].get("aleatorio", false):
+			idx = _jugables().pick_random()  # sale acá y se le manda al rival ya resuelto
+		Sonido.tocar("menu_elegir")
+		Sonido.tocar("voz_listo")
+		_marcar_listo(lado, idx)
+		Red.enviar_eleccion(idx)
+		_chequear_inicio()
+
+
+func _poner_cursor(j: int, i: int) -> void:
+	if j == 1:
+		cursor = i
+	else:
+		cursor_bot = i
+	_actualizar_preview(j)
+
+
+func _vista(j: int) -> Luchador:
+	return preview_p1 if j == 1 else preview_bot
+
+
+## Vista previa de un solo lado (online cada lado se mueve por separado).
+func _actualizar_preview(j: int) -> void:
+	var s := slots[cursor if j == 1 else cursor_bot]
+	var d: CharacterData = s.datos
+	var v := _vista(j)
+	v.datos = d if (d and s.libre) else datos_silueta
+	if s.get("aleatorio", false):
+		v.datos = slots[_jugables()[0]].datos
+	v.frame_estado = 0
+
+
+func _marcar_listo(j: int, idx: int) -> void:
+	listos[j - 1] = true
+	if j == 1:
+		elegido_idx = idx
+	else:
+		bot_idx = idx
+	var v := _vista(j)
+	v.datos = slots[idx].datos
+	v.festejar()
+
+
+func _al_mover_rival(i: int) -> void:
+	if confirmado or i < 0 or i >= slots.size():
+		return
+	_poner_cursor(3 - lado, i)
+
+
+func _al_elegir_rival(idx: int) -> void:
+	if confirmado:
+		return
+	var j := 3 - lado
+	if idx < 0:
+		listos[j - 1] = false
+		_vista(j).festejando = false
+		_actualizar_preview(j)
+		return
+	Sonido.tocar("voz_listo")
+	_marcar_listo(j, idx)
+	_chequear_inicio()
+
+
+## El host decide cuándo arrancar (así las dos PCs arrancan con lo mismo).
+func _chequear_inicio() -> void:
+	if Red.es_host and listos[0] and listos[1] and not confirmado:
+		Red.enviar_empezar(elegido_idx, bot_idx)
+		_al_empezar(elegido_idx, bot_idx)
+
+
+func _al_empezar(idx_j1: int, idx_j2: int) -> void:
+	if confirmado:
+		return
+	for j in [1, 2]:
+		var idx: int = idx_j1 if j == 1 else idx_j2
+		if not listos[j - 1] or (elegido_idx if j == 1 else bot_idx) != idx:
+			_marcar_listo(j, idx)
+	confirmado = true
+	frames_confirmado = 0
+
+
+func _nombre_lado(j: int) -> String:
+	var n := Red.nombre_jugador(j)
+	return "%s (vos)" % n if j == lado else n
+
+
+func _dibujar_estado_online() -> void:
+	if confirmado:
+		_texto("¡A PELEAR!", CENTRO, 470, 30, COLOR_CURSOR, 8)
+		return
+	var p := 0.6 + 0.4 * sin(frames * 0.15)
+	var rival := 3 - lado
+	if not listos[rival - 1]:
+		_texto("ELIGIENDO…", X_P1 if rival == 1 else X_BOT, 512, 20, Color(1, 1, 1, p), 6)
+	if listos[lado - 1] and not listos[rival - 1]:
+		_texto("Esperando al rival…", CENTRO, 470, 24, Color(1, 1, 1, p), 6)
+
+
+func _dibujar_cursores_online(pulso: float) -> void:
+	for j in [1, 2]:
+		var r := _rect_slot(cursor if j == 1 else cursor_bot)
+		var col := COLOR_P1 if j == 1 else COLOR_BOT
+		if j == lado:
+			col = COLOR_CURSOR
+		if _lista(j):
+			draw_rect(r.grow(2), Color.WHITE, false, 3.0)
+		else:
+			draw_rect(r.grow(5 if j == lado else 3), Color(col, pulso if j == lado else 0.9), false, 4.0)
+		if j == 1:
+			_etiqueta(Vector2(r.get_center().x, r.position.y - 14), "1P", COLOR_P1)
+		else:
+			_etiqueta(Vector2(r.get_center().x, r.end.y - 10), "2P", COLOR_BOT)
+
+
 # ------------------------------------------------------------------ dibujo
 
 func _draw() -> void:
 	_dibujar_fondo()
 	_texto("ELEGÍ TU LUCHADOR", CENTRO, 60, 42, Color.WHITE, 10)
 
-	_texto_alineado("1P", Vector2(40, 140), 200, HORIZONTAL_ALIGNMENT_LEFT, 56, COLOR_P1, 10)
-	_texto_alineado("BOT", Vector2(1040, 140), 200, HORIZONTAL_ALIGNMENT_RIGHT, 56, COLOR_BOT, 10)
+	if online:
+		_texto_alineado("J1", Vector2(40, 140), 200, HORIZONTAL_ALIGNMENT_LEFT, 56, COLOR_P1, 10)
+		_texto_alineado("J2", Vector2(1040, 140), 200, HORIZONTAL_ALIGNMENT_RIGHT, 56, COLOR_BOT, 10)
+		_texto_alineado(_nombre_lado(1), Vector2(40, 176), 400, HORIZONTAL_ALIGNMENT_LEFT, 20, Color.WHITE, 5)
+		_texto_alineado(_nombre_lado(2), Vector2(840, 176), 400, HORIZONTAL_ALIGNMENT_RIGHT, 20, Color.WHITE, 5)
+	else:
+		_texto_alineado("1P", Vector2(40, 140), 200, HORIZONTAL_ALIGNMENT_LEFT, 56, COLOR_P1, 10)
+		_texto_alineado("BOT", Vector2(1040, 140), 200, HORIZONTAL_ALIGNMENT_RIGHT, 56, COLOR_BOT, 10)
 
 	# Aura al confirmar (se dibuja detrás del personaje)
 	var pulso_aura := 0.5 + 0.5 * sin(frames * 0.4)
-	if fase >= 1:
+	if _lista(1):
 		draw_circle(Vector2(X_P1, PISO_PREVIEW - 150), 150.0 + pulso_aura * 12.0, Color(1.0, 0.85, 0.2, 0.25 + 0.15 * pulso_aura))
-	if confirmado:
+	if _lista(2):
 		draw_circle(Vector2(X_BOT, PISO_PREVIEW - 150), 150.0 + pulso_aura * 12.0, Color(1.0, 0.85, 0.2, 0.25 + 0.15 * pulso_aura))
 
 	# Nombres debajo de cada personaje
-	var s1 := slots[elegido_idx if fase >= 1 else cursor]
-	var sb := slots[bot_idx if confirmado else cursor_bot]
+	var s1 := slots[elegido_idx if _lista(1) else cursor]
+	var sb := slots[bot_idx if _lista(2) else cursor_bot]
 	_texto(String(s1.nombre).to_upper(), X_P1, 488, 34, Color.WHITE, 8)
 	_texto(String(sb.nombre).to_upper(), X_BOT, 488, 34, Color.WHITE, 8)
 
@@ -331,17 +524,24 @@ func _draw() -> void:
 
 	if aviso_frames > 0:
 		var alfa := clampf(aviso_frames / 15.0, 0.0, 1.0)
-		_texto(aviso, X_P1 if fase == 0 else X_BOT, 138, 38, Color(1.0, 0.35, 0.3, alfa), 10)
-	if fase >= 1:
+		var x_aviso := (X_P1 if lado == 1 else X_BOT) if online else (X_P1 if fase == 0 else X_BOT)
+		_texto(aviso, x_aviso, 138, 38, Color(1.0, 0.35, 0.3, alfa), 10)
+	if _lista(1):
 		_texto("¡LISTO!", X_P1, 140, 48, COLOR_CURSOR, 12)
-	if confirmado:
+	if _lista(2):
 		_texto("¡LISTO!", X_BOT, 140, 48, COLOR_CURSOR, 12)
-	elif fase == 1:
+	if online:
+		_dibujar_estado_online()
+	elif not confirmado and fase == 1:
 		var p := 0.6 + 0.4 * sin(frames * 0.15)
 		_texto("ELEGÍ EL RIVAL (CPU)", X_BOT, 512, 20, Color(1.0, 0.75, 0.75, p), 6)
 
 	var ayuda := "Flechas: mover   ·   A o Enter: elegir   ·   Esc: volver"
-	if fase == 1:
+	if online:
+		ayuda = "Flechas: mover   ·   A o Enter: elegir   ·   Esc: salir de la sala"
+		if listos[lado - 1] and not confirmado:
+			ayuda = "Esc: cambiar tu personaje"
+	elif fase == 1:
 		ayuda = "Flechas: mover   ·   A o Enter: elegir rival   ·   Esc: cambiar tu personaje"
 	_texto(ayuda, CENTRO, 714, 15, Color(1, 1, 1, 0.55), 3)
 
@@ -433,6 +633,9 @@ func _candado(p: Vector2) -> void:
 
 func _dibujar_cursores() -> void:
 	var pulso := 0.6 + 0.4 * sin(frames * 0.15)
+	if online:
+		_dibujar_cursores_online(pulso)
+		return
 	# El cursor que se está moviendo parpadea; el otro queda fijo.
 	var rb := _rect_slot(cursor_bot)
 	if fase == 1:

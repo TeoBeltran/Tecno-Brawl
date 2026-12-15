@@ -26,18 +26,33 @@ El Jugador 2 tiene un mapeo provisorio (I J K L + numpad 1-6) hasta que se dise�
 Un ataque puede tener su sonido propio con `sonido` (al lanzarlo) y `sonido_impacto` (al pegar); si están vacíos usa los genéricos.
 
 ## Flujo
-Menú → JUGAR → selección de personaje → pelea (J1 vs bot quieto).
+Menú → JUGAR → selección de personaje → pelea (J1 vs bot quieto). Menú → JUGAR EN LAN → ver "Multijugador LAN".
 En la selección: flechas para mover, A o Enter para elegir, Esc para volver.
 - Fila 1: el equipo de Tecnolar (Gonza, Franco, Elias, Ian, Katana, El Psico, Fede, Tizi, Mateo, Gabi). Libres: Gonza, Franco, Elias, Ian y Katana. El bot es el siguiente libre después del tuyo.
 - Fila 2: **Aleatorio** (elige uno de los jugables al azar; el bot es el siguiente libre después del que salió) y personajes futuros bloqueados (Puff, Bombardilo, Linyera, Wolverine, Ojos Locos, IT del Abastecedor, Falso Viernes, Mr. Increíble, Capitán Delphi; lista `FUTUROS`).
 - Stats (1-10): Defensa, Ataque, Velocidad y Rango. Los personajes programados las calculan solas (`CharacterData`); el resto usa los valores de diseño de `EQUIPO` en `scripts/ui/seleccion_personaje.gd`.
 - Íconos de la grilla: `icons/<id>.png` (120×160). Si falta, usa un `icons/bloqueado_NN.png`.
 
+## Multijugador LAN
+Menú → JUGAR EN LAN. Las dos PCs tienen que estar en la misma red (Wi-Fi o cable) y tener **la misma versión** del juego.
+- **Crear sala**: le ponés nombre y queda esperando; muestra tu IP.
+- **Buscar salas**: aparecen solas las salas de la red (la PC que crea la sala avisa por broadcast UDP una vez por segundo).
+- **Conectar por IP**: si la sala no aparece en la lista (algunas redes bloquean el broadcast), se escribe la IP que muestra la otra PC.
+- El que crea la sala es el J1 (izquierda) y el que se une el J2. Cada uno juega con los controles del J1 en su teclado o joystick.
+- Selección: cada uno elige el suyo; cuando los dos eligieron, arranca. Esc con el personaje elegido = cambiarlo; Esc antes = salir de la sala.
+- Pelea: Esc abre un menú pero **la pelea no se pausa** (tu luchador queda quieto mientras está abierto). Al final, revancha si aceptan los dos (A o Enter).
+- Si el rival se va o se corta la red, se vuelve al menú LAN con el aviso.
+- Puertos: 7777 (partida, UDP) y 7778 (búsqueda de salas, UDP). La primera vez Windows pregunta si el juego puede usar la red: aceptar en **redes privadas**.
+
+Cómo funciona (`scripts/core/red.gd` = autoload `Red`, `scripts/pelea/lockstep.gd`): las dos PCs simulan la pelea entera y por la red solo viajan los botones de cada frame. Un frame se simula cuando están los botones de los dos, y lo que apretás se aplica 3 frames después (50 ms) para que llegue a tiempo. Por eso **todo lo que pasa en la pelea tiene que dar igual en las dos PCs**: nada de `randf()`, `pick_random()` ni `Engine.get_physics_frames()` en la lógica de pelea (usar `frame_sim`), y nada de leer el teclado directo en `Pelea`/`Luchador` (los botones llegan por el `Controlador`). Lo visual (temblor, textos, sonidos, diálogos) sí puede ser al azar. Cada segundo las PCs comparan un resumen del estado; si no coincide sale "Las PCs se desincronizaron" en pantalla.
+Si se cambian números de personajes o reglas, subir `VERSION` en `red.gd` para que no se junten versiones distintas.
+
 ## Dónde está cada cosa
-- `scripts/ui/`: menú principal y selección de personaje.
+- `scripts/ui/`: menú principal, menú LAN (`menu_lan.gd`) y selección de personaje.
+- `scripts/core/red.gd`: salas, búsqueda en la red y mensajes entre las dos PCs. `scripts/pelea/lockstep.gd`: sincronización de la pelea online.
 - `scripts/personajes/<nombre>.gd` (gonza, franco, elias, ian, katana, generico): **números de cada personaje** (vida, velocidades, daño y frames de cada ataque). Para balancear, se toca acá.
 - `scripts/data/`: fichas de personaje (`CharacterData`) y de ataque (`AttackData`).
-- `scripts/control/`: controladores (jugador, bot). El luchador no sabe quién lo maneja.
+- `scripts/control/`: controladores (jugador, bot, red). El luchador no sabe quién lo maneja.
 - `scripts/pelea/luchador.gd`: máquina de estados, carga, bloqueo, hurtboxes y dibujo del luchador.
 - `scripts/pelea/pelea.gd`: rounds, tiempo, golpes, hitstop, ulti, pausa.
 - `scripts/pelea/hud.gd`: barras de vida, tiempo, barra de ulti, cooldowns, mensajes.
