@@ -48,6 +48,28 @@ var controles: PantallaControles
 var viendo_controles := false
 var mostrar_cajas := false
 
+## Corte de pantalla (ulti de Katana): un ColorRect con un shader que parte la
+## imagen del mundo a la mitad por una línea horizontal.
+const SHADER_CORTE := """
+shader_type canvas_item;
+uniform sampler2D pantalla : hint_screen_texture, filter_linear;
+uniform float corte_y = 0.5;
+uniform float desplaz = 0.0;
+uniform float brillo = 0.0;
+void fragment() {
+	vec2 uv = SCREEN_UV;
+	float d = uv.y - corte_y;
+	vec4 c = texture(pantalla, uv + vec2(d < 0.0 ? desplaz : -desplaz * 0.5, 0.0));
+	float linea = 1.0 - smoothstep(0.0, 0.004 + brillo * 0.01, abs(d));
+	COLOR = mix(c, vec4(1.0), linea * brillo);
+}
+"""
+const CORTE_DURACION := 50
+## Cuánto se corre por frame el que cae encima del otro.
+const EMPUJE_AIRE_MAX := 7.0
+var corte: ColorRect
+var corte_frames := 0
+
 
 func _ready() -> void:
 	mundo = Node2D.new()
@@ -76,6 +98,20 @@ func _ready() -> void:
 	efectos = CapaEfectos.new()
 	efectos.pelea = self
 	mundo.add_child(efectos)
+
+	# El corte va dentro del mundo: al usarlo se pone entre el rival y el que
+	# tira la ulti, así parte al rival y al escenario pero no a él.
+	corte = ColorRect.new()
+	corte.position = Vector2(-60, -60)
+	corte.size = Vector2(1400, 840)
+	corte.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = SHADER_CORTE
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	corte.material = mat
+	corte.visible = false
+	mundo.add_child(corte)
 
 	var capa := CanvasLayer.new()
 	add_child(capa)
@@ -165,6 +201,7 @@ func _physics_process(_delta: float) -> void:
 
 	efectos.tick()
 	_tick_temblor()
+	_tick_corte()
 	if mensaje_frames > 0:
 		mensaje_frames -= 1
 	for c in combos:
@@ -197,7 +234,7 @@ func _physics_process(_delta: float) -> void:
 		EstadoPelea.FIN_ROUND:
 			if frames_estado == 45:
 				_anunciar_ganador_round()
-			if frames_estado >= 150:
+			if frames_estado >= 210:  # 1 segundo más de espera entre rounds
 				_siguiente_round()
 		EstadoPelea.FIN_PARTIDA:
 			if Input.is_action_just_pressed("ui_accept"):
@@ -279,15 +316,20 @@ func _terminar_round(texto: String) -> void:
 
 ## El anunciador dice quién ganó el round ("Player 1... Winner!").
 ## Si ganó sin recibir daño: "Flawless victory!".
+## En pantalla también sale quién ganó, como el cartel de "ROUND 1".
 func _anunciar_ganador_round() -> void:
 	if ganador_round == 0:
 		Sonido.tocar("voz_empate_round")
+		_mostrar_mensaje("¡EMPATE!", "", 150)
 		return
 	var g := luchadores[ganador_round - 1]
+	var nombre := g.datos.nombre.to_upper()
 	if g.vida >= g.datos.vida_maxima:
 		Sonido.tocar("voz_perfecto")
+		_mostrar_mensaje("¡VICTORIA PERFECTA!", "Gana %s (%s)" % [nombre, nombre_jugador(ganador_round)], 150)
 	else:
 		Sonido.secuencia(["voz_jugador_%d" % ganador_round, "voz_ganador"])
+		_mostrar_mensaje("¡GANA %s!" % nombre, nombre_jugador(ganador_round), 150)
 
 
 func _siguiente_round() -> void:
@@ -380,8 +422,37 @@ func _chequear_proyectiles() -> void:
 
 ## Devuelve true si el golpe pegó (no fue bloqueado ni aguantado con armadura).
 func _resolver_golpe(atacante: Luchador, defensor: Luchador, a: AttackData, punto: Vector2, dir: int) -> bool:
-	if defensor.puede_bloquear(a):
-		defensor.recibir_bloqueo(a, dir)
+	# El daño de una ulti no carga la barra de nadie (ni del que pega ni del que
+	# recibe o bloquea). También cubre la moto de Ian y los golpes del combo de Elias.
+	var es_ulti := a.id == "ulti" or (atacante.ataque_actual != null and atacante.ataque_actual.id == "ulti")
+	var medidor_antes := defensor.medidor
+	var pego := _resolver_golpe_interno(atacante, defensor, a, punto, dir, es_ulti)
+	if es_ulti:
+		defensor.medidor = medidor_antes
+	return pego
+
+
+func _resolver_golpe_interno(atacante: Luchador, defensor: Luchador, a: AttackData, punto: Vector2, dir: int, es_ulti: bool) -> bool:
+	# Reglas de bloqueo de cada ulti (u = la ulti, aunque el golpe sea un sub-ataque).
+	var u: AttackData = null
+	if es_ulti:
+		u = a if a.id == "ulti" else atacante.ataque_actual
+	var bloquea := defensor.puede_bloquear(a)
+	if u and u.no_bloqueable:
+		bloquea = false
+	if u and u.solo_bloqueo_bajo:
+		bloquea = bloquea and defensor.bloqueo_bajo
+	if bloquea:
+		var ab := a
+		if u and not u.chip_por_golpe.is_empty():
+			ab = a.duplicate() as AttackData
+			var i := clampi(atacante.golpes_dados - 1, 0, u.chip_por_golpe.size() - 1)
+			ab.chip = float(u.chip_por_golpe[i])
+		defensor.recibir_bloqueo(ab, dir)
+		atacante.bloqueos_seguidos += 1
+		if u and u.cancela_tras_bloqueos > 0 and atacante.bloqueos_seguidos >= u.cancela_tras_bloqueos and atacante.ataque_actual == u:
+			atacante.cortar_ataque()
+			efectos.texto("¡CORTADO!", punto + Vector2(0, -40), Color(0.5, 0.8, 1.0), 30, 40)
 		Sonido.tocar("bloqueo")
 		hitstop = maxi(hitstop, maxi(3, a.hitstop - 2))
 		efectos.texto("BLOQUEO", punto, Color(0.5, 0.8, 1.0), 26, 30)
@@ -400,11 +471,14 @@ func _resolver_golpe(atacante: Luchador, defensor: Luchador, a: AttackData, punt
 	if a.atrae:
 		defensor.position.x = atacante.position.x + atacante.mirando * 70.0
 
+	atacante.bloqueos_seguidos = 0
 	var en_combo := defensor.estado == Luchador.Estado.HITSTUN
 	defensor.combo_recibido = defensor.combo_recibido + 1 if en_combo else 1
 	a = _escalar_combo(atacante, a, defensor.combo_recibido)
 	defensor.recibir_golpe(a, dir)
-	if atacante.ataque_actual == null or atacante.ataque_actual.id != "ulti":
+	if a.enchufa_frames > 0 and defensor.vida > 0.0 and atacante.ataque_actual:
+		atacante.empezar_enchufe(a.enchufa_frames)
+	if not es_ulti:
 		atacante.medidor = minf(Luchador.MEDIDOR_MAX, atacante.medidor + a.danio * Luchador.MEDIDOR_POR_PEGAR)
 	hitstop = maxi(hitstop, a.hitstop)
 	if a.temblor:
@@ -501,6 +575,34 @@ func lanzar_proyectil(l: Luchador, a: AttackData) -> void:
 	Sonido.tocar("proyectil")
 
 
+## Ulti de Katana: la línea cruza la pantalla a la altura y (del mundo) y
+## después la imagen se parte un instante.
+func cortar_pantalla(y: float, quien: Luchador) -> void:
+	# Orden de dibujo: ..., rival, corte, el que corta, efectos.
+	mundo.move_child(corte, -1)
+	mundo.move_child(quien, -1)
+	mundo.move_child(efectos, -1)
+	corte_frames = CORTE_DURACION
+	corte.visible = true
+	(corte.material as ShaderMaterial).set_shader_parameter("corte_y", y / 720.0)
+	Sonido.tocar("rayo")
+	temblar(14, 8.0)
+
+
+func _tick_corte() -> void:
+	if corte_frames <= 0:
+		return
+	corte_frames -= 1
+	var t := CORTE_DURACION - corte_frames  # frames desde el corte
+	var mat := corte.material as ShaderMaterial
+	# 0-6: la línea brilla; 6-16 se abre; 16-36 queda partida; 36-50 se vuelve a juntar.
+	mat.set_shader_parameter("brillo", clampf(1.0 - (t - 6) / 10.0, 0.0, 1.0))
+	var abre := clampf((t - 4) / 10.0, 0.0, 1.0) * clampf((CORTE_DURACION - t) / 14.0, 0.0, 1.0)
+	mat.set_shader_parameter("desplaz", 0.035 * abre)
+	if corte_frames == 0:
+		corte.visible = false
+
+
 func anunciar_ulti(l: Luchador) -> void:
 	Sonido.tocar("ulti")
 	super_freeze = 45
@@ -525,8 +627,18 @@ func _resolver_empuje() -> void:
 	if s == 0.0:
 		s = float(a.mirando)
 	var falta := ancho - absf(dx)
-	a.position.x -= s * falta / 2.0
-	b.position.x += s * falta / 2.0
+	if not a.en_suelo or not b.en_suelo:
+		# Uno cayó encima del otro: el de arriba se resbala de a poco hacia el
+		# costado y sigue cayendo (antes se corría de golpe y parecía un teleport).
+		var arriba := a if a.position.y < b.position.y else b
+		var abajo := arriba.rival
+		var lado := signf(arriba.position.x - abajo.position.x)
+		if lado == 0.0:
+			lado = -float(arriba.mirando)
+		arriba.position.x += lado * minf(falta, EMPUJE_AIRE_MAX)
+	else:
+		a.position.x -= s * falta / 2.0
+		b.position.x += s * falta / 2.0
 	# Si uno quedó contra la pared, empuja todo al otro.
 	var min_x := LIMITE_IZQ + 30.0
 	var max_x := LIMITE_DER - 30.0

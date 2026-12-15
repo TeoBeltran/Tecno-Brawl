@@ -28,14 +28,14 @@ Un ataque puede tener su sonido propio con `sonido` (al lanzarlo) y `sonido_impa
 ## Flujo
 Menú → JUGAR → selección de personaje → pelea (J1 vs bot quieto).
 En la selección: flechas para mover, A o Enter para elegir, Esc para volver.
-- Fila 1: el equipo de Tecnolar (Gonza, Franco, Elias, Ian, Fede, El Psico, Katana, Mateo, Gabriel, Tizi). Libres: Gonza, Franco, Elias e Ian. El bot es el siguiente libre después del tuyo (Gonza → Franco → Elias → Ian → Gonza).
-- Fila 2: el Genérico (bloqueado) y lugares vacíos.
+- Fila 1: el equipo de Tecnolar (Gonza, Franco, Elias, Ian, Katana, El Psico, Fede, Tizi, Mateo, Gabi). Libres: Gonza, Franco, Elias, Ian y Katana. El bot es el siguiente libre después del tuyo.
+- Fila 2: **Aleatorio** (elige uno de los jugables al azar; el bot es el siguiente libre después del que salió) y personajes futuros bloqueados (Puff, Bombardilo, Linyera, Wolverine, Ojos Locos, IT del Abastecedor, Falso Viernes, Mr. Increíble, Capitán Delphi; lista `FUTUROS`).
 - Stats (1-10): Defensa, Ataque, Velocidad y Rango. Los personajes programados las calculan solas (`CharacterData`); el resto usa los valores de diseño de `EQUIPO` en `scripts/ui/seleccion_personaje.gd`.
 - Íconos de la grilla: `icons/<id>.png` (120×160). Si falta, usa un `icons/bloqueado_NN.png`.
 
 ## Dónde está cada cosa
 - `scripts/ui/`: menú principal y selección de personaje.
-- `scripts/personajes/<nombre>.gd` (gonza, franco, elias, ian, generico): **números de cada personaje** (vida, velocidades, daño y frames de cada ataque). Para balancear, se toca acá.
+- `scripts/personajes/<nombre>.gd` (gonza, franco, elias, ian, katana, generico): **números de cada personaje** (vida, velocidades, daño y frames de cada ataque). Para balancear, se toca acá.
 - `scripts/data/`: fichas de personaje (`CharacterData`) y de ataque (`AttackData`).
 - `scripts/control/`: controladores (jugador, bot). El luchador no sabe quién lo maneja.
 - `scripts/pelea/luchador.gd`: máquina de estados, carga, bloqueo, hurtboxes y dibujo del luchador.
@@ -64,3 +64,7 @@ Lo tienen Franco e Ian; lo van a tener: Fede, Katana, Mateo y Tizi (marcado en `
 - `anim_activo`: tira que se repite mientras el ataque está activo (caparazon, moonwalk).
 - `secuencia`: combo encadenado (ulti de Elias: piña, piña, patada, piña). Si el primero conecta, el resto entra seguro.
 - `ralentiza_al_usar`: pone lento al rival apenas se usa, sin pegarle (moonwalk de Ian).
+- `enchufa_frames` y `roba_medidor`: el Corte Pendrive de Katana deja al rival trabado con "Copiando…", lo expulsa y le roba barra de ulti.
+- `corte_pantalla`: la ulti de Katana parte la pantalla a la mitad (shader en `pelea.gd`).
+- `anim`: tira propia del ataque (Paquetazo de Elias, especiales de Katana).
+- Bloqueo de ultis: `no_bloqueable` (rayo de Franco: se esquiva agachado o muy alto; moto de Ian: solo saltando), `solo_bloqueo_bajo` (corte de Katana: solo agachado y bloqueando), `chip_por_golpe` (Gonza: 75% el 1er golpe bloqueado y 100% los demás; Elias: 100%) y `cancela_tras_bloqueos` (Elias: 2 bloqueados seguidos cortan la ráfaga).

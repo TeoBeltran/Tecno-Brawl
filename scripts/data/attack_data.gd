@@ -90,6 +90,27 @@ enum Nivel { ALTO, MEDIO, BAJO }
 ## El diálogo sale cuando termina la preparación (después de la pausa), no al
 ## arrancar el ataque (ulti de Elias).
 @export var dialogo_al_activar: bool = false
+## "Se enchufa" al rival al pegar (Corte Pendrive de Katana): lo deja trabado
+## estos frames con una barrita de "Copiando…", después lo expulsa y le roba
+## roba_medidor de barra de ulti.
+@export var enchufa_frames: int = 0
+@export var roba_medidor: float = 0.0
+## Corta la pantalla a la mitad con una línea horizontal (ulti de Katana).
+@export var corte_pantalla: bool = false
+## Segundo diálogo: reemplaza al primero cuando termina la preparación
+## (ulti de Katana: "Corte..." y al cortar "...¡de impuestos!").
+@export var dialogo_activo: String = ""
+
+@export_group("Bloqueo de ultis")
+## No se puede bloquear: solo se esquiva (rayo de Franco, moto de Ian).
+@export var no_bloqueable: bool = false
+## Solo se bloquea agachado y bloqueando a la vez (corte de Katana).
+@export var solo_bloqueo_bajo: bool = false
+## Daño que entra al bloquear cada golpe (1.0 = todo). El último valor se
+## repite para los golpes siguientes. Vacío = usa chip.
+@export var chip_por_golpe: Array = []
+## Si se bloquean estos golpes seguidos, el ataque se corta (ulti de Elias).
+@export var cancela_tras_bloqueos: int = 0
 ## Combo: ids de ataques que se encadenan uno detrás de otro, cada intervalo_golpes
 ## frames (ulti de Elias). Si el primero conecta, el resto entra seguro.
 @export var secuencia: Array = []
@@ -108,3 +129,5 @@ enum Nivel { ALTO, MEDIO, BAJO }
 @export var proyectil_tamano: Vector2 = Vector2.ZERO
 ## Tira de sprites que usa el proyectil.
 @export var proyectil_sprite: String = "proyectil"
+## Corre la caja de golpe del proyectil respecto de donde se dibuja (moto de Ian).
+@export var proyectil_caja_offset: Vector2 = Vector2.ZERO

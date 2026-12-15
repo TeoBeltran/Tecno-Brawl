@@ -44,7 +44,7 @@ func _tamano() -> Vector2:
 
 func caja() -> Rect2:
 	var t := _tamano()
-	return Rect2(position - t / 2.0, t)
+	return Rect2(position + ataque.proyectil_caja_offset - t / 2.0, t)
 
 
 ## Los que se pueden anular chocando con otro proyectil.

@@ -30,6 +30,15 @@ func tick() -> void:
 
 func _draw() -> void:
 	var fuente := ThemeDB.fallback_font
+	# Corte Pendrive: barrita de "Copiando…" arriba del rival enchufado.
+	for l in pelea.luchadores:
+		if l.enchufe_frames > 0 and l.rival:
+			var p := 1.0 - float(l.enchufe_frames) / maxf(1.0, l.enchufe_total)
+			var centro := l.rival.position + Vector2(0, -l.rival.alto() - 30)
+			var caja := Rect2(centro.x - 70, centro.y - 10, 140, 18)
+			draw_rect(caja.grow(3), Color(0.1, 0.1, 0.15, 0.9))
+			draw_rect(Rect2(caja.position, Vector2(caja.size.x * p, caja.size.y)), Color(0.25, 0.75, 1.0))
+			draw_string(fuente, caja.position + Vector2(0, -8), "Copiando… %d%%" % int(p * 100.0), HORIZONTAL_ALIGNMENT_CENTER, caja.size.x, 18, Color.WHITE)
 	for d in textos:
 		var alfa := clampf(float(d.vida) / float(d.max) * 2.0, 0.0, 1.0)
 		var escala := 1.0 + maxf(0.0, (float(d.vida) - d.max + 6) / 6.0) * 0.5

@@ -86,9 +86,8 @@ func stat_velocidad() -> float:
 	return clampf((velocidad_movimiento + velocidad_ataque) / 2.0 * 5.0, 1.0, 10.0)
 
 
-## Qué tan lejos pega: sale del alcance promedio de la piña y la patada
-## (112 px = 5) y suma 1 punto si tiene algún ataque que sea proyectil.
-func stat_rango() -> float:
+## Rango de golpe: alcance promedio de la piña y la patada (112 px = 5).
+func stat_rango_golpe() -> float:
 	var alcance := 0.0
 	var n := 0
 	for id: String in ["pina", "patada"]:
@@ -98,9 +97,30 @@ func stat_rango() -> float:
 			n += 1
 	if n == 0:
 		return 1.0
-	var v := alcance / n / 112.0 * 5.0
-	for id: String in ["especial_1", "especial_2", "ulti"]:
+	return clampf(alcance / n / 112.0 * 5.0, 1.0, 10.0)
+
+
+## Rango de especiales: alcance promedio del especial 1 y el 2 (325 px = 5).
+## Un proyectil cuenta como 560 px; los demás, hasta dónde llega la caja de
+## golpe más lo que recorre con el dash.
+func stat_rango_especial() -> float:
+	var alcance := 0.0
+	var n := 0
+	for id: String in ["especial_1", "especial_2"]:
 		var a := ataque(id)
-		if a and a.es_proyectil:
-			v += 1.0
-	return clampf(v, 1.0, 10.0)
+		if a == null:
+			continue
+		if a.es_proyectil:
+			alcance += 560.0
+		else:
+			var dash := absf(a.dash_velocidad) * velocidad_movimiento * (a.startup + a.active) / velocidad_ataque
+			alcance += a.hitbox.position.x + a.hitbox.size.x + dash
+		n += 1
+	if n == 0:
+		return 1.0
+	return clampf(alcance / n / 65.0, 1.0, 10.0)
+
+
+## Rango que se muestra en la selección: promedio del rango de golpe y el de especiales.
+func stat_rango() -> float:
+	return (stat_rango_golpe() + stat_rango_especial()) / 2.0

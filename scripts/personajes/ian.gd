@@ -21,8 +21,8 @@ const ANIMACIONES := [
 static func crear() -> CharacterData:
 	var d := CharacterData.new()
 	d.nombre = "Ian"
-	d.vida_maxima = 650.0
-	d.velocidad_movimiento = 1.7
+	d.vida_maxima = 600.0
+	d.velocidad_movimiento = 1.4
 	d.velocidad_ataque = 1.6
 	d.fuerza_salto = 16.5
 	d.saltos_extra = 1  # doble salto
@@ -39,49 +39,49 @@ static func crear() -> CharacterData:
 	# --- 1 a 5: livianos y rápidos
 	_agregar(d, {
 		"id": "pina", "nombre": "Teclazo", "pose": "pina",
-		"danio": 50.0, "nivel": AttackData.Nivel.ALTO,
+		"danio": 40.0, "nivel": AttackData.Nivel.ALTO,
 		"startup": 4, "active": 3, "recovery": 8,
 		"hitstun": 17, "blockstun": 10, "hitstop": 5,
-		"hitbox": Rect2(60, -143, 60, 28), "empuje": 5.0,
+		"hitbox": Rect2(60, -143, 82, 28), "empuje": 5.0,
 	})
 	_agregar(d, {
 		"id": "pina_cargada", "nombre": "Teclazo cargado", "pose": "pina",
-		"danio": 105.0, "chip": 0.1, "nivel": AttackData.Nivel.ALTO,
+		"danio": 90.0, "chip": 0.1, "nivel": AttackData.Nivel.ALTO,
 		"startup": 5, "active": 4, "recovery": 14,
 		"hitstun": 26, "blockstun": 16, "hitstop": 10,
-		"hitbox": Rect2(60, -146, 68, 34), "empuje": 12.0, "temblor": true,
+		"hitbox": Rect2(60, -146, 90, 34), "empuje": 12.0, "temblor": true,
 	})
 	_agregar(d, {
 		"id": "patada", "nombre": "Patada", "pose": "patada",
-		"danio": 65.0, "nivel": AttackData.Nivel.MEDIO,
+		"danio": 55.0, "nivel": AttackData.Nivel.MEDIO,
 		"startup": 5, "active": 3, "recovery": 10,
 		"hitstun": 19, "blockstun": 12, "hitstop": 6,
-		"hitbox": Rect2(50, -119, 55, 38), "empuje": 7.0,
+		"hitbox": Rect2(50, -119, 77, 38), "empuje": 7.0,
 	})
 	_agregar(d, {
 		"id": "patada_cargada", "nombre": "Patada cargada", "pose": "patada",
-		"danio": 125.0, "chip": 0.1, "nivel": AttackData.Nivel.MEDIO,
+		"danio": 105.0, "chip": 0.1, "nivel": AttackData.Nivel.MEDIO,
 		"startup": 6, "active": 4, "recovery": 16,
 		"hitstun": 30, "blockstun": 18, "hitstop": 11,
-		"hitbox": Rect2(50, -122, 62, 44), "empuje": 10.0, "lanza": 7.0, "temblor": true,
+		"hitbox": Rect2(50, -122, 84, 44), "empuje": 10.0, "lanza": 7.0, "temblor": true,
 	})
 	_agregar(d, {
 		"id": "patada_baja", "nombre": "Barrida", "pose": "patada_baja",
-		"danio": 45.0, "nivel": AttackData.Nivel.BAJO, "agachado": true,
+		"danio": 40.0, "nivel": AttackData.Nivel.BAJO, "agachado": true,
 		"startup": 4, "active": 3, "recovery": 9,
 		"hitstun": 15, "blockstun": 9, "hitstop": 4,
 		"hitbox": Rect2(45, -45, 65, 43), "empuje": 5.0,
 	})
 	_agregar(d, {
 		"id": "pina_aire", "nombre": "Teclazo en el aire", "pose": "pina_aire",
-		"danio": 50.0, "nivel": AttackData.Nivel.ALTO,
+		"danio": 40.0, "nivel": AttackData.Nivel.ALTO,
 		"startup": 4, "active": 5, "recovery": 8,
 		"hitstun": 17, "blockstun": 10, "hitstop": 5,
 		"hitbox": Rect2(45, -88, 64, 37), "empuje": 5.0,
 	})
 	_agregar(d, {
 		"id": "patada_aire", "nombre": "Patada en el aire", "pose": "patada_aire",
-		"danio": 65.0, "nivel": AttackData.Nivel.ALTO,
+		"danio": 55.0, "nivel": AttackData.Nivel.ALTO,
 		"startup": 4, "active": 6, "recovery": 9,
 		"hitstun": 19, "blockstun": 12, "hitstop": 6,
 		"hitbox": Rect2(40, -75, 68, 60), "empuje": 7.0,
@@ -92,7 +92,7 @@ static func crear() -> CharacterData:
 	_agregar(d, {
 		"id": "agarre", "nombre": "Compré medialunas", "pose": "agarre",
 		"dialogos": ["¡Vení que compré medialunas!"],
-		"danio": 90.0, "es_agarre": true, "atrae": true,
+		"danio": 75.0, "es_agarre": true, "atrae": true,
 		"startup": 4, "active": 4, "recovery": 18,
 		"hitstun": 32, "hitstop": 8,
 		"hitbox": Rect2(25, -165, 110, 52), "empuje": 0.0, "temblor": true,
@@ -101,7 +101,7 @@ static func crear() -> CharacterData:
 	_agregar(d, {
 		"id": "especial_1", "nombre": "Hay pollos por todos lados", "pose": "lanzar",
 		"dialogos": ["¡Hay pollos por todos lados!"],
-		"danio": 45.0, "chip": 0.2, "nivel": AttackData.Nivel.ALTO,
+		"danio": 40.0, "chip": 0.2, "nivel": AttackData.Nivel.ALTO,
 		"startup": 10, "active": 1, "recovery": 18,
 		"hitstun": 18, "blockstun": 10, "hitstop": 5, "empuje": 5.0,
 		"es_proyectil": true, "proyectil_tipo": "arco", "proyectil_cantidad": 3,
@@ -116,7 +116,7 @@ static func crear() -> CharacterData:
 	_agregar(d, {
 		"id": "especial_2", "nombre": "Hee hee", "pose": "embestida",
 		"dialogos": ["¡Hee hee!"],
-		"danio": 40.0, "chip": 0.1, "nivel": AttackData.Nivel.MEDIO,
+		"danio": 35.0, "chip": 0.1, "nivel": AttackData.Nivel.MEDIO,
 		"hitstun": 18, "blockstun": 10, "hitstop": 5, "empuje": 8.0,
 		"hitbox": Rect2(0, -170, 55, 165),  # el cuerpo de espaldas: pega una vez
 		"startup": 16, "active": 140, "recovery": 12,
@@ -136,7 +136,9 @@ static func crear() -> CharacterData:
 		"temblor": true,
 		"es_proyectil": true, "proyectil_tipo": "vehiculo", "proyectil_sprite": "moto",
 		"proyectil_velocidad": 22.0, "proyectil_origen": Vector2(0, -120),
-		"proyectil_tamano": Vector2(220, 150),
+		# Pega a la altura de las ruedas y el motor: no se bloquea, solo se esquiva saltando.
+		"proyectil_tamano": Vector2(200, 75), "proyectil_caja_offset": Vector2(0, 73),
+		"no_bloqueable": true,
 	})
 	return d
 

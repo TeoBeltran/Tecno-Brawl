@@ -12,9 +12,11 @@ const FRAMES_BUFFER := 8
 const ANCHO_EMPUJE := 60.0
 
 const MEDIDOR_MAX := 100.0
-const MEDIDOR_POR_PEGAR := 0.30     # por cada punto de daño hecho
-const MEDIDOR_POR_RECIBIR := 0.15   # por cada punto de daño recibido
-const MEDIDOR_POR_BLOQUEAR := 0.08  # por cada punto de daño bloqueado
+## La barra de ulti carga un 50% más lento que antes (todo multiplicado por 2/3).
+const MEDIDOR_POR_PEGAR := 0.20     # por cada punto de daño hecho (antes 0.30)
+const MEDIDOR_POR_RECIBIR := 0.10   # por cada punto de daño recibido (antes 0.15)
+const MEDIDOR_POR_BLOQUEAR := 0.053 # por cada punto de daño bloqueado (antes 0.08)
+const MEDIDOR_POR_USAR := 0.667     # multiplica el medidor_al_usar de los especiales
 
 var datos: CharacterData
 var jugador := 1
@@ -60,6 +62,13 @@ var sec_conecto := false
 var armadura_restante := 0
 ## Frames (de física) de los últimos golpes que conectó, para dialogo_combo.
 var golpes_recientes: Array[int] = []
+## Corte Pendrive: frames que le quedan enchufado al rival (y el total, para la barrita).
+var enchufe_frames := 0
+var enchufe_total := 0
+## Golpes de este ataque que ya tocaron al rival (pegaron o los bloqueó), y
+## cuántos seguidos le bloquearon (para el bloqueo de las ultis).
+var golpes_dados := 0
+var bloqueos_seguidos := 0
 
 ## Qué animación de sprite usa cada "pose" de ataque.
 const ANIM_DE_POSE := {
@@ -359,10 +368,12 @@ func _iniciar_ataque(a: AttackData) -> void:
 	boton_carga = ""
 	sec_idx = -1
 	sec_conecto = false
+	golpes_dados = 0
+	bloqueos_seguidos = 0
 	armadura_restante = a.armadura
 	if a.ralentiza_al_usar and rival:
 		rival.aplicar_lentitud(a.ralentiza_frames, a.ralentiza_factor)
-	medidor = minf(MEDIDOR_MAX, medidor + a.medidor_al_usar)
+	medidor = minf(MEDIDOR_MAX, medidor + a.medidor_al_usar * MEDIDOR_POR_USAR)
 	if a.cooldown > 0:
 		cooldowns[a.id] = a.cooldown
 	if en_suelo and a.dash_velocidad == 0.0:
@@ -395,6 +406,18 @@ func en_activo() -> bool:
 
 func _tick_ataque() -> void:
 	var a := ataque_actual
+	# Enchufado (Corte Pendrive): el ataque queda congelado en el cabezazo y el
+	# rival trabado adelante hasta que lo expulsa.
+	if enchufe_frames > 0:
+		frame_estado -= 1
+		vel.x = 0.0
+		enchufe_frames -= 1
+		if rival:
+			rival.position.x = position.x + mirando * 62.0
+			rival.stun = rival.frame_estado + 6
+		if enchufe_frames == 0:
+			_expulsar()
+		return
 	var f := frame_estado
 	# Con anim_activo (caparazón, moonwalk) se desliza recién cuando arranca el loop.
 	# Los combos encadenados (ulti de Elias) también esperan a terminar la pausa.
@@ -408,6 +431,12 @@ func _tick_ataque() -> void:
 	if a.ralentiza_al_usar and rival and f <= f_startup + f_active:
 		rival.lentitud_frames = maxi(rival.lentitud_frames, a.ralentiza_frames)
 		rival.lentitud_factor = a.ralentiza_factor
+
+	if f == f_startup + 1 and a.dialogo_activo != "" and pelea:
+		pelea.efectos.dialogo(self, a.dialogo_activo, 80)
+
+	if f == f_startup + 1 and a.corte_pantalla and pelea:
+		pelea.cortar_pantalla(position.y - 148.0, self)  # la línea va a la altura del pecho
 
 	if f == f_startup + 1 and a.dialogo_al_activar and not a.dialogos.is_empty() and pelea:
 		pelea.efectos.dialogo(self, String(a.dialogos.pick_random()), 110)
@@ -445,6 +474,7 @@ func _tick_ataque() -> void:
 func golpe_conectado() -> void:
 	golpe_disponible = false
 	golpes_restantes -= 1
+	golpes_dados += 1
 	frames_desde_golpe = 0
 	if ataque_actual and ataque_actual.corta_al_pegar and en_activo():
 		frame_estado = f_startup + f_active  # salta a la recuperación
@@ -483,6 +513,41 @@ func _aterrizar() -> void:
 
 # ------------------------------------------------------------------ recibir
 
+## Corta el ataque y pasa a la recuperación (ulti de Elias bloqueada 2 veces).
+func cortar_ataque() -> void:
+	if estado != Estado.ATACANDO:
+		return
+	frame_estado = maxi(frame_estado, f_startup + f_active)
+	golpe_disponible = false
+	golpes_restantes = 0
+	vel.x = 0.0
+
+
+## Corte Pendrive: arranca el enchufe (lo llama la Pelea cuando el golpe pega).
+func empezar_enchufe(frames: int) -> void:
+	enchufe_frames = frames
+	enchufe_total = frames
+	frame_estado = f_startup + 2  # queda en el cuadro del cabezazo
+	vel.x = 0.0
+	Sonido.tocar("menu_elegir")
+
+
+## Fin del enchufe: lo expulsa para adelante y le roba barra de ulti.
+func _expulsar() -> void:
+	var a := ataque_actual
+	if rival and rival.estado != Estado.KO:
+		rival.vel = Vector2(mirando * 15.0, -6.0)
+		rival.en_suelo = false
+		rival.stun = rival.frame_estado + 22
+		var robado := minf(a.roba_medidor, rival.medidor)
+		rival.medidor -= robado
+		medidor = minf(MEDIDOR_MAX, medidor + robado)
+	if pelea:
+		pelea.efectos.dialogo(self, "Expulsado de forma segura", 80)
+		Sonido.tocar("impacto_fuerte")
+	frame_estado = f_startup + f_active  # pasa a la recuperación
+
+
 ## En un combo encadenado, el ataque del golpe que toca ahora; si no, el ataque actual.
 func ataque_golpe() -> AttackData:
 	if ataque_actual and ataque_actual.secuencia.size() > 0 and sec_idx >= 0:
@@ -518,6 +583,7 @@ func recibir_golpe(a: AttackData, dir: int) -> void:
 	golpe_disponible = false
 	boton_carga = ""
 	mirando = -dir
+	enchufe_frames = 0
 	if vida <= 0.0:
 		_cambiar(Estado.KO, true)
 		vel = Vector2(dir * 9.0, -13.0)
@@ -594,7 +660,7 @@ func hurtboxes() -> Array[Rect2]:
 		locales[i] = Rect2(locales[i].position * esc, locales[i].size * esc)
 	if estado == Estado.ATACANDO and ataque_actual and not ataque_actual.es_proyectil and frame_estado > f_startup:
 		var h := ataque_golpe().hitbox
-		if h.has_area():
+		if h.has_area() and not ataque_actual.corte_pantalla:
 			locales.append(Rect2(h.position.x, h.position.y + 4, h.size.x * 0.8, maxf(h.size.y - 8, 6)))
 	for c in locales:
 		res.append(a_mundo(c))
@@ -826,9 +892,9 @@ func _frame_ataque(anim: String) -> int:
 		if f <= fin_activo:
 			return 2 + int((f - f_startup) / 3.0) % 2
 		return 0
-	# Ataques con tira propia y dash (Paquetazo de Elias): 0 = preparación,
-	# 1 = dash, 2 = golpe (todo el activo), 3 = recuperación.
-	if a.anim != "" and anim == a.anim and a.dash_velocidad != 0.0:
+	# Ataques con tira propia (Paquetazo de Elias, especiales de Katana):
+	# 0 = preparación, 1 = dash o carga, 2 = golpe (todo el activo), 3 = recuperación.
+	if a.anim != "" and anim == a.anim:
 		if f <= f_startup:
 			return 0 if f <= f_startup / 2.0 else 1
 		return 2 if f <= fin_activo else 3

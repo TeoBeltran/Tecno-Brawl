@@ -2,9 +2,9 @@ class_name SeleccionPersonaje
 extends Control
 ## Pantalla de selección estilo Street Fighter: J1 a la izquierda, el bot a la
 ## derecha, las stats de los dos en el medio y la grilla de personajes abajo.
-## Fila 1: el equipo de Tecnolar. Fila 2: el Genérico y lugares libres.
-## Por ahora se puede elegir entre Gonza y Franco; el que no elegís es el bot.
-## El resto se ve pero está bloqueado.
+## Fila 1: el equipo de Tecnolar. Fila 2: Aleatorio y personajes futuros.
+## Se elige en dos pasos: primero tu personaje y después el del bot (CPU).
+## Esc en el segundo paso vuelve al primero.
 
 signal elegido(datos_p1: CharacterData, datos_p2: CharacterData)
 signal volver
@@ -25,11 +25,11 @@ const COLOR_P1 := Color(0.3, 0.6, 1.0)
 const COLOR_BOT := Color(1.0, 0.35, 0.35)
 const COLOR_CURSOR := Color(1.0, 0.85, 0.2)
 
-const NOMBRES_STATS: Array[String] = ["DEFENSA", "ATAQUE", "VELOCIDAD", "RANGO"]
+const NOMBRES_STATS: Array[String] = ["ATAQUE", "DEFENSA", "RANGO", "VELOCIDAD"]
 
-## Fila 1 en el orden del Excel. "stats" son los valores de diseño (Defensa,
-## Ataque, Velocidad, Rango) para los que todavía no están programados; los
-## que tienen CharacterData calculan sus stats con sus números reales.
+## Fila 1. Los que tienen CharacterData calculan sus stats con sus números
+## reales (Ataque, Defensa, Rango, Velocidad); los que todavía no están hechos
+## muestran "Próximamente..." ("stats" queda como referencia de diseño).
 ## "doble_salto": quiénes van a tener doble salto cuando se programen
 ## (en su CharacterData: saltos_extra = 1).
 const EQUIPO := [
@@ -37,19 +37,32 @@ const EQUIPO := [
 	{"id": "franco", "nombre": "Franco", "stats": [5, 5, 5, 8], "doble_salto": true},
 	{"id": "elias", "nombre": "Elias", "stats": [9, 8, 4, 2], "doble_salto": false},
 	{"id": "ian", "nombre": "Ian", "stats": [3, 4, 10, 4], "doble_salto": true},
-	{"id": "fede", "nombre": "Fede", "stats": [4, 7, 7, 6], "doble_salto": true},
-	{"id": "psico", "nombre": "El Psico", "stats": [5, 5, 4, 9], "doble_salto": false},
 	{"id": "katana", "nombre": "Katana", "stats": [6, 6, 6, 5], "doble_salto": true},
-	{"id": "mateo", "nombre": "Mateo", "stats": [5, 5, 6, 7], "doble_salto": true},
-	{"id": "gabriel", "nombre": "Gabriel", "stats": [6, 5, 5, 6], "doble_salto": false},
+	{"id": "psico", "nombre": "El Psico", "stats": [5, 5, 4, 9], "doble_salto": false},
+	{"id": "fede", "nombre": "Fede", "stats": [4, 7, 7, 6], "doble_salto": true},
 	{"id": "tizi", "nombre": "Tizi", "stats": [4, 4, 8, 5], "doble_salto": true},
+	{"id": "mateo", "nombre": "Mateo", "stats": [5, 5, 6, 7], "doble_salto": true},
+	{"id": "gabriel", "nombre": "Gabi", "stats": [6, 5, 5, 6], "doble_salto": false},
+]
+
+## Fila 2, después del Aleatorio: personajes futuros (bloqueados, con ícono de color).
+const FUTUROS := [
+	"Puff", "Bombardilo", "Linyera", "Wolverine", "Ojos Locos",
+	"IT del Abastecedor", "Falso Viernes", "Mr. Increíble", "Capitán Delphi",
 ]
 
 ## Cada slot es un Dictionary: nombre, icono (Texture2D o null), stats (Array),
 ## datos (CharacterData o null) y libre (bool).
 var slots: Array[Dictionary] = []
 var cursor := 0
-var cursor_bot := 1  # el bot: el otro personaje libre (ver _actualizar_bot)
+var cursor_bot := 1  # el cursor del bot (arranca en Aleatorio, ver _actualizar_bot)
+## El personaje que se eligió (con Aleatorio es el que salió, no el slot del cursor).
+var elegido_idx := 0
+## Paso de la elección: 0 = el J1 elige el suyo, 1 = elige el del bot (CPU).
+## Cuando los dos están elegidos, confirmado = true.
+var fase := 0
+## El personaje del bot que se eligió (con Aleatorio, el que salió).
+var bot_idx := 1
 var confirmado := false
 var frames := 0
 var frames_confirmado := 0
@@ -82,6 +95,7 @@ func _armar_slots() -> void:
 	var jugables := {
 		"gonza": PersonajeGonza.crear(), "franco": PersonajeFranco.crear(),
 		"elias": PersonajeElias.crear(), "ian": PersonajeIan.crear(),
+		"katana": PersonajeKatana.crear(),
 	}
 	var n_relleno := 0
 	for e: Dictionary in EQUIPO:
@@ -96,11 +110,17 @@ func _armar_slots() -> void:
 			n_relleno += 1
 			s.icono = _relleno(n_relleno)
 		slots.append(s)
-	# Fila 2: el Genérico (bloqueado) y lugares vacíos.
+	# Fila 2: Aleatorio (elige uno de los jugables al azar) y los futuros.
 	slots.append({
-		"nombre": "Genérico", "icono": _textura("res://icons/generico.png"),
-		"stats": [], "datos": PersonajeGenerico.crear(), "libre": false,
+		"nombre": "Aleatorio", "icono": _textura("res://icons/generico.png"),
+		"stats": [], "datos": null, "libre": true, "aleatorio": true,
 	})
+	for nombre: String in FUTUROS:
+		n_relleno += 1
+		slots.append({
+			"nombre": nombre, "icono": _relleno(n_relleno),
+			"stats": [], "datos": null, "libre": false,
+		})
 	while slots.size() < COLUMNAS * FILAS:
 		n_relleno += 1
 		slots.append({
@@ -145,13 +165,23 @@ func _crear_preview(j: int, x: float) -> Luchador:
 ## El bot es el siguiente personaje libre después del tuyo (en ronda):
 ## Gonza → Franco → Elias → Ian → Gonza.
 func _actualizar_bot() -> void:
-	if not slots[cursor].libre:
+	# Mientras el J1 elige su personaje, el cursor del bot queda quieto en
+	# Aleatorio; en el segundo paso arranca ahí y lo mueve el J1.
+	if fase != 0:
 		return
-	for k in range(1, slots.size()):
-		var i := (cursor + k) % slots.size()
-		if slots[i].libre:
+	for i in slots.size():
+		if slots[i].get("aleatorio", false):
 			cursor_bot = i
 			return
+
+
+## Índices de los personajes jugables (sin el Aleatorio).
+func _jugables() -> Array:
+	var res := []
+	for i in slots.size():
+		if slots[i].libre and not slots[i].get("aleatorio", false):
+			res.append(i)
+	return res
 
 
 ## El J1 se muestra con su dibujo solo si está libre; los bloqueados, en silueta.
@@ -160,9 +190,15 @@ func _actualizar_previews() -> void:
 	var s := slots[cursor]
 	var d: CharacterData = s.datos
 	preview_p1.datos = d if (d and s.libre) else datos_silueta
+	if s.get("aleatorio", false):
+		preview_p1.datos = slots[_jugables()[0]].datos  # después gira (ver _process)
 	preview_p1.frame_estado = 0
-	var db: CharacterData = slots[cursor_bot].datos
-	preview_bot.datos = db if db else datos_silueta
+	var sb := slots[cursor_bot]
+	var db: CharacterData = sb.datos
+	preview_bot.datos = db if (db and sb.libre) else datos_silueta
+	if sb.get("aleatorio", false):
+		preview_bot.datos = slots[_jugables()[0]].datos
+	preview_bot.frame_estado = 0
 
 
 # ------------------------------------------------------------------ loop
@@ -176,6 +212,14 @@ func _process(_delta: float) -> void:
 		l.frame_estado += 1
 		if l.festejando:
 			l.frames_festejo += 1
+	# Aleatorio: la vista previa va pasando por todos los jugables (ruleta).
+	if frames % 12 == 0:
+		var js := _jugables()
+		var ruleta: CharacterData = slots[js[int(frames / 12.0) % js.size()]].datos
+		if fase == 0 and slots[cursor].get("aleatorio", false):
+			preview_p1.datos = ruleta
+		if not confirmado and slots[cursor_bot].get("aleatorio", false):
+			preview_bot.datos = ruleta
 	preview_p1.queue_redraw()
 	preview_bot.queue_redraw()
 	queue_redraw()
@@ -184,7 +228,7 @@ func _process(_delta: float) -> void:
 		frames_confirmado += 1
 		if frames_confirmado >= 70:
 			set_process(false)
-			elegido.emit(slots[cursor].datos, slots[cursor_bot].datos)
+			elegido.emit(slots[elegido_idx].datos, slots[bot_idx].datos)
 		return
 	# Unos frames de gracia para que la tecla que abrió esta pantalla no elija sola.
 	if frames > 8:
@@ -197,8 +241,15 @@ func _apreto(a: String, b: String) -> bool:
 
 func _leer_input() -> void:
 	if Input.is_action_just_pressed("pausa"):
-		set_process(false)
 		Sonido.tocar("menu_volver")
+		if fase == 1:
+			# Vuelve a elegir el propio.
+			fase = 0
+			preview_p1.festejando = false
+			aviso_frames = 0
+			_actualizar_previews()
+			return
+		set_process(false)
 		volver.emit()
 		return
 
@@ -213,23 +264,40 @@ func _leer_input() -> void:
 	if _apreto("p1_abajo", "ui_down"):
 		dy += 1
 	if dx != 0 or dy != 0:
-		var col := posmod(cursor % COLUMNAS + dx, COLUMNAS)
-		var fila := posmod(cursor / COLUMNAS + dy, FILAS)
-		cursor = fila * COLUMNAS + col
+		var actual := cursor if fase == 0 else cursor_bot
+		var col := posmod(actual % COLUMNAS + dx, COLUMNAS)
+		var fila := posmod(actual / COLUMNAS + dy, FILAS)
+		if fase == 0:
+			cursor = fila * COLUMNAS + col
+		else:
+			cursor_bot = fila * COLUMNAS + col
 		aviso_frames = 0
 		Sonido.tocar("menu_mover")
 		_actualizar_previews()
 
 	if _apreto("p1_pina", "ui_accept"):
-		if not slots[cursor].libre:
-			aviso = "BLOQUEADO"
+		var i := cursor if fase == 0 else cursor_bot
+		if not slots[i].libre:
+			aviso = "PRÓXIMAMENTE"
 			aviso_frames = 50
 			Sonido.tocar("menu_error")
-		else:
-			confirmado = true
-			Sonido.tocar("menu_elegir")
-			Sonido.tocar("voz_listo")  # "Ready": personaje elegido
+			return
+		var idx := i
+		if slots[i].get("aleatorio", false):
+			idx = _jugables().pick_random()
+		Sonido.tocar("menu_elegir")
+		Sonido.tocar("voz_listo")  # "Ready": personaje elegido
+		if fase == 0:
+			# Primer paso: el tuyo. Ahora se elige el del bot.
+			elegido_idx = idx
+			preview_p1.datos = slots[idx].datos
 			preview_p1.festejar()  # pose de victoria al elegirlo
+			fase = 1
+		else:
+			bot_idx = idx
+			preview_bot.datos = slots[idx].datos
+			preview_bot.festejar()
+			confirmado = true
 
 
 # ------------------------------------------------------------------ dibujo
@@ -242,16 +310,16 @@ func _draw() -> void:
 	_texto_alineado("BOT", Vector2(1040, 140), 200, HORIZONTAL_ALIGNMENT_RIGHT, 56, COLOR_BOT, 10)
 
 	# Aura al confirmar (se dibuja detrás del personaje)
+	var pulso_aura := 0.5 + 0.5 * sin(frames * 0.4)
+	if fase >= 1:
+		draw_circle(Vector2(X_P1, PISO_PREVIEW - 150), 150.0 + pulso_aura * 12.0, Color(1.0, 0.85, 0.2, 0.25 + 0.15 * pulso_aura))
 	if confirmado:
-		var pulso := 0.5 + 0.5 * sin(frames_confirmado * 0.4)
-		draw_circle(Vector2(X_P1, PISO_PREVIEW - 150), 150.0 + pulso * 12.0, Color(1.0, 0.85, 0.2, 0.25 + 0.15 * pulso))
+		draw_circle(Vector2(X_BOT, PISO_PREVIEW - 150), 150.0 + pulso_aura * 12.0, Color(1.0, 0.85, 0.2, 0.25 + 0.15 * pulso_aura))
 
 	# Nombres debajo de cada personaje
-	var s1 := slots[cursor]
-	var sb := slots[cursor_bot]
+	var s1 := slots[elegido_idx if fase >= 1 else cursor]
+	var sb := slots[bot_idx if confirmado else cursor_bot]
 	_texto(String(s1.nombre).to_upper(), X_P1, 488, 34, Color.WHITE, 8)
-	if not s1.libre:
-		_texto("BLOQUEADO", X_P1, 510, 16, Color(1, 1, 1, 0.5), 4)
 	_texto(String(sb.nombre).to_upper(), X_BOT, 488, 34, Color.WHITE, 8)
 
 	_texto("VS", CENTRO, 150, 64, COLOR_CURSOR, 12)
@@ -263,11 +331,19 @@ func _draw() -> void:
 
 	if aviso_frames > 0:
 		var alfa := clampf(aviso_frames / 15.0, 0.0, 1.0)
-		_texto(aviso, X_P1, 138, 38, Color(1.0, 0.35, 0.3, alfa), 10)
-	if confirmado:
+		_texto(aviso, X_P1 if fase == 0 else X_BOT, 138, 38, Color(1.0, 0.35, 0.3, alfa), 10)
+	if fase >= 1:
 		_texto("¡LISTO!", X_P1, 140, 48, COLOR_CURSOR, 12)
+	if confirmado:
+		_texto("¡LISTO!", X_BOT, 140, 48, COLOR_CURSOR, 12)
+	elif fase == 1:
+		var p := 0.6 + 0.4 * sin(frames * 0.15)
+		_texto("ELEGÍ EL RIVAL (CPU)", X_BOT, 512, 20, Color(1.0, 0.75, 0.75, p), 6)
 
-	_texto("Flechas: mover   ·   A o Enter: elegir   ·   Esc: volver", CENTRO, 714, 15, Color(1, 1, 1, 0.55), 3)
+	var ayuda := "Flechas: mover   ·   A o Enter: elegir   ·   Esc: volver"
+	if fase == 1:
+		ayuda = "Flechas: mover   ·   A o Enter: elegir rival   ·   Esc: cambiar tu personaje"
+	_texto(ayuda, CENTRO, 714, 15, Color(1, 1, 1, 0.55), 3)
 
 
 func _dibujar_fondo() -> void:
@@ -287,6 +363,10 @@ func _dibujar_fondo() -> void:
 
 ## Stats en escala 1-10: J1 crece hacia la izquierda, el bot hacia la derecha.
 func _dibujar_stats(s1: Dictionary, sb: Dictionary) -> void:
+	# Los que todavía no están hechos no muestran stats: solo "Próximamente...".
+	if not s1.libre or not sb.libre:
+		_texto("Próximamente...", CENTRO, 330, 34, Color(1, 1, 1, 0.8), 8)
+		return
 	for k in NOMBRES_STATS.size():
 		var y := 205.0 + k * 58.0
 		_texto(NOMBRES_STATS[k], CENTRO, y, 20, Color.WHITE, 5)
@@ -307,15 +387,12 @@ func _stat(s: Dictionary, k: int) -> float:
 	if d:
 		match k:
 			0:
-				return d.stat_defensa()
-			1:
 				return d.stat_ataque()
+			1:
+				return d.stat_defensa()
 			2:
-				return d.stat_velocidad()
-		return d.stat_rango()
-	var st: Array = s.stats
-	if st.size() > k:
-		return float(st[k])
+				return d.stat_rango()
+		return d.stat_velocidad()
 	return -1.0
 
 
@@ -339,6 +416,9 @@ func _dibujar_slot(i: int, r: Rect2) -> void:
 		draw_rect(adentro, Color(0.09, 0.09, 0.13))
 	if s.nombre == "???":
 		_texto("?", r.get_center().x, r.get_center().y + 10, 28, Color(1, 1, 1, 0.45), 4)
+	if s.get("aleatorio", false):
+		draw_rect(adentro, Color(0, 0, 0, 0.35))
+		_texto("?", r.get_center().x, r.get_center().y + 16, 46, Color(1.0, 0.85, 0.25), 6)
 	if not s.libre:
 		_candado(r.end - Vector2(12, 12))
 	draw_rect(r, Color(0.5, 0.5, 0.65, 0.8), false, 2.0)
@@ -353,12 +433,18 @@ func _candado(p: Vector2) -> void:
 
 func _dibujar_cursores() -> void:
 	var pulso := 0.6 + 0.4 * sin(frames * 0.15)
+	# El cursor que se está moviendo parpadea; el otro queda fijo.
 	var rb := _rect_slot(cursor_bot)
-	draw_rect(rb.grow(2), Color(COLOR_BOT, 0.9), false, 3.0)
+	if fase == 1:
+		draw_rect(rb.grow(5), Color(COLOR_BOT, pulso), false, 4.0)
+	else:
+		draw_rect(rb.grow(2), Color(COLOR_BOT, 0.9), false, 3.0)
 	_etiqueta(Vector2(rb.get_center().x, rb.end.y - 10), "CPU", COLOR_BOT)
 	var r1 := _rect_slot(cursor)
-	var col := COLOR_CURSOR if not confirmado else Color.WHITE
-	draw_rect(r1.grow(5), Color(col, pulso), false, 4.0)
+	if fase == 0:
+		draw_rect(r1.grow(5), Color(COLOR_CURSOR, pulso), false, 4.0)
+	else:
+		draw_rect(r1.grow(2), Color.WHITE, false, 3.0)
 	_etiqueta(Vector2(r1.get_center().x, r1.position.y - 14), "1P", COLOR_P1)
 
 
