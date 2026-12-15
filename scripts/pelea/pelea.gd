@@ -3,6 +3,8 @@ extends Node2D
 ## Maneja una partida: rounds, tiempo, golpes, hitstop, ulti y pausa.
 
 signal volver_al_menu
+## Modo Torre: terminó la pelea (true si ganó el J1).
+signal torre_terminada(gano: bool)
 
 enum EstadoPelea { INTRO, PELEA, FIN_ROUND, FIN_PARTIDA }
 
@@ -11,12 +13,20 @@ const LIMITE_DER := 1240.0
 const ROUNDS_PARA_GANAR := 2
 const TIEMPO_ROUND := 99
 const OPCIONES_PAUSA: Array[String] = ["Continuar", "Controles", "Reiniciar pelea", "Volver al menú"]
+## Modo Torre: en vez de "Volver al menú" se abandona la torre.
+const OPCIONES_PAUSA_TORRE: Array[String] = ["Continuar", "Controles", "Reiniciar pelea", "Abandonar torre"]
 ## Online el menú no frena la pelea (el rival sigue jugando).
 const OPCIONES_MENU_ONLINE: Array[String] = ["Continuar", "Controles", "Salir de la partida"]
 
 ## Personajes elegidos en la selección. Si vienen vacíos, se usa el Genérico.
 var datos_p1: CharacterData
 var datos_p2: CharacterData
+
+## Contra la CPU: -1 = bot quieto (práctica); si no, ControladorBot.Nivel.
+var dificultad := -1
+## Modo Torre: al terminar no hay revancha, se vuelve a la torre.
+var modo_torre := false
+var _torre_avisada := false
 
 ## Online (LAN): las dos PCs simulan la misma pelea a la par (ver Lockstep).
 var online := false
@@ -98,15 +108,21 @@ func _ready() -> void:
 	# Para jugar 2 jugadores en la misma PC alcanza con cambiar el del J2 por ControladorJugador.new(2).
 	var c1: Controlador = ControladorJugador.new(1)
 	var c2: Controlador = ControladorBotQuieto.new()
+	if dificultad >= 0:
+		c2 = ControladorBot.new(dificultad)
 	if online:
 		c1 = ControladorRed.new()
 		c2 = ControladorRed.new()
 		sync = Lockstep.new(Red.lado_local())
 		opciones_pausa = OPCIONES_MENU_ONLINE
+	elif modo_torre:
+		opciones_pausa = OPCIONES_PAUSA_TORRE
 	var p1 := Luchador.new()
 	p1.configurar(datos_p1, 1, c1)
 	var p2 := Luchador.new()
 	p2.configurar(datos_p2, 2, c2)
+	if c2 is ControladorBot:
+		(c2 as ControladorBot).yo = p2
 	p1.rival = p2
 	p2.rival = p1
 	p1.pelea = self
@@ -152,7 +168,12 @@ func nombre_jugador(j: int) -> String:
 		return Red.nombre_jugador(j)
 	if j == 1:
 		return "J1"
-	return "BOT" if luchadores[1].controlador is ControladorBotQuieto else "J2"
+	var c := luchadores[1].controlador
+	if modo_torre:
+		return "CPU"  # en la torre la dificultad es interna
+	if c is ControladorBot:
+		return "CPU %s" % ControladorBot.NOMBRES[(c as ControladorBot).nivel].to_upper()
+	return "BOT" if c is ControladorBotQuieto else "J2"
 
 
 # ------------------------------------------------------------------ flujo
@@ -170,6 +191,9 @@ func _empezar_partida() -> void:
 func _empezar_round() -> void:
 	luchadores[0].reiniciar(420.0, 1)
 	luchadores[1].reiniciar(860.0, -1)
+	for l in luchadores:
+		if l.controlador:
+			l.controlador.reiniciar()
 	for p in proyectiles:
 		p.queue_free()
 	proyectiles.clear()
@@ -219,7 +243,10 @@ func _physics_process(_delta: float) -> void:
 		return
 	if Input.is_action_just_pressed("pausa"):
 		if estado == EstadoPelea.FIN_PARTIDA:
-			volver_al_menu.emit()
+			if modo_torre:
+				_terminar_torre()
+			else:
+				volver_al_menu.emit()
 		else:
 			pausado = true
 			opcion_pausa = 0
@@ -299,7 +326,10 @@ func _paso() -> void:
 			if frames_estado >= 210:  # 1 segundo más de espera entre rounds
 				_siguiente_round()
 		EstadoPelea.FIN_PARTIDA:
-			if _quieren_revancha():
+			if modo_torre:
+				if Input.is_action_just_pressed("ui_accept") or Input.is_action_just_pressed("p1_pina"):
+					_terminar_torre()
+			elif _quieren_revancha():
 				_empezar_partida()
 				return
 
@@ -405,6 +435,8 @@ func _siguiente_round() -> void:
 		elif gana2 and not gana1:
 			titulo = "¡GANA %s!" % nombre_jugador(2)
 		var sub := "A o Enter: revancha    ·    Esc: menú" if online else "Enter: revancha    ·    Esc: menú"
+		if modo_torre:
+			sub = "A o Enter: continuar"
 		_mostrar_mensaje(titulo, sub, 999999)
 		# Desde el punto de vista de quien juega en esta PC
 		var yo := Red.lado_local() if online else 1
@@ -765,7 +797,7 @@ func _tick_pausa() -> void:
 			"Reiniciar pelea":
 				pausado = false
 				_empezar_partida()
-			"Volver al menú":
+			"Volver al menú", "Abandonar torre":
 				pausado = false
 				volver_al_menu.emit()
 			"Salir de la partida":
@@ -818,3 +850,15 @@ func _chequear_sincronia() -> void:
 				push_warning("Tecno Brawl LAN: las PCs se desincronizaron en el frame %d" % k)
 			_hashes.erase(k)
 			Red.hashes_rival.erase(k)
+
+
+# ------------------------------------------------------------------ torre
+
+## Fin de una pelea del Modo Torre: avisa una sola vez si ganó el J1.
+func _terminar_torre() -> void:
+	if _torre_avisada:
+		return
+	_torre_avisada = true
+	var gano := victorias[0] >= ROUNDS_PARA_GANAR and victorias[1] < ROUNDS_PARA_GANAR
+	Sonido.tocar("menu_elegir")
+	torre_terminada.emit(gano)

@@ -5,6 +5,8 @@ extends Control
 ## Fila 1: el equipo de Tecnolar. Fila 2: Aleatorio y personajes futuros.
 ## Se elige en dos pasos: primero tu personaje y después el del bot (CPU).
 ## Esc en el segundo paso vuelve al primero.
+## Tercer paso (contra la CPU): la dificultad (Práctica = bot quieto, Fácil,
+## Intermedio, Difícil) con ← →. Esc vuelve a elegir el rival.
 ## Online (LAN): cada PC mueve solo su cursor y el del rival llega por la red.
 ## El que creó la sala es el J1 (izquierda) y el que se unió el J2 (derecha).
 ## Cuando los dos eligieron, el host da la orden de empezar.
@@ -72,7 +74,15 @@ var frames_confirmado := 0
 var aviso := ""
 var aviso_frames := 0
 
+## Dificultad elegida: -1 = práctica (bot quieto), o ControladorBot.Nivel.
+var dificultad := 0
+## Se recuerda la última elegida mientras el juego está abierto.
+static var ultima_dificultad := 0
+const OPCIONES_DIFICULTAD := [-1, 0, 1, 2]
+
 var online := false
+## Modo Torre: solo se elige tu personaje (los rivales los pone la torre).
+var modo_torre := false
 var lado := 1   # online: 1 = sos el J1 (host), 2 = sos el J2
 var listos: Array[bool] = [false, false]
 
@@ -93,6 +103,9 @@ func _ready() -> void:
 
 	preview_p1 = _crear_preview(1, X_P1)
 	preview_bot = _crear_preview(2, X_BOT)
+	dificultad = ultima_dificultad
+	if modo_torre:
+		preview_bot.get_parent().visible = false
 	if online:
 		lado = Red.lado_local()
 		cursor_bot = 1  # el J2 arranca en Franco
@@ -255,7 +268,7 @@ func _process(_delta: float) -> void:
 func _lista(j: int) -> bool:
 	if online:
 		return listos[j - 1]
-	return fase >= 1 if j == 1 else confirmado
+	return fase >= 1 if j == 1 else (fase >= 2 or confirmado)
 
 
 func _apreto(a: String, b: String) -> bool:
@@ -265,6 +278,12 @@ func _apreto(a: String, b: String) -> bool:
 func _leer_input() -> void:
 	if Input.is_action_just_pressed("pausa"):
 		Sonido.tocar("menu_volver")
+		if fase == 2:
+			# Vuelve a elegir el rival.
+			fase = 1
+			preview_bot.festejando = false
+			_actualizar_previews()
+			return
 		if fase == 1:
 			# Vuelve a elegir el propio.
 			fase = 0
@@ -274,6 +293,10 @@ func _leer_input() -> void:
 			return
 		set_process(false)
 		volver.emit()
+		return
+
+	if fase == 2:
+		_leer_dificultad()
 		return
 
 	var dx := 0
@@ -316,11 +339,33 @@ func _leer_input() -> void:
 			preview_p1.datos = slots[idx].datos
 			preview_p1.festejar()  # pose de victoria al elegirlo
 			fase = 1
+			if modo_torre:
+				confirmado = true  # en la torre no se elige rival
 		else:
 			bot_idx = idx
 			preview_bot.datos = slots[idx].datos
 			preview_bot.festejar()
-			confirmado = true
+			fase = 2  # falta la dificultad
+
+
+## Tercer paso: ← → cambia la dificultad, A o Enter arranca.
+func _leer_dificultad() -> void:
+	var i := OPCIONES_DIFICULTAD.find(dificultad)
+	if _apreto("p1_izquierda", "ui_left"):
+		i = posmod(i - 1, OPCIONES_DIFICULTAD.size())
+		Sonido.tocar("menu_mover")
+	if _apreto("p1_derecha", "ui_right"):
+		i = posmod(i + 1, OPCIONES_DIFICULTAD.size())
+		Sonido.tocar("menu_mover")
+	dificultad = OPCIONES_DIFICULTAD[i]
+	if _apreto("p1_pina", "ui_accept"):
+		ultima_dificultad = dificultad
+		Sonido.tocar("menu_elegir")
+		confirmado = true
+
+
+func _nombre_dificultad(d: int) -> String:
+	return "PRÁCTICA (QUIETO)" if d < 0 else ControladorBot.NOMBRES[d].to_upper()
 
 
 # ------------------------------------------------------------------ online (LAN)
@@ -500,7 +545,9 @@ func _draw() -> void:
 		_texto_alineado(_nombre_lado(2), Vector2(840, 176), 400, HORIZONTAL_ALIGNMENT_RIGHT, 20, Color.WHITE, 5)
 	else:
 		_texto_alineado("1P", Vector2(40, 140), 200, HORIZONTAL_ALIGNMENT_LEFT, 56, COLOR_P1, 10)
-		_texto_alineado("BOT", Vector2(1040, 140), 200, HORIZONTAL_ALIGNMENT_RIGHT, 56, COLOR_BOT, 10)
+		_texto_alineado("TORRE" if modo_torre else "BOT", Vector2(1040, 140), 200, HORIZONTAL_ALIGNMENT_RIGHT, 56, COLOR_BOT, 10)
+		if modo_torre:
+			_dibujar_lista_torre()
 
 	# Aura al confirmar (se dibuja detrás del personaje)
 	var pulso_aura := 0.5 + 0.5 * sin(frames * 0.4)
@@ -513,7 +560,8 @@ func _draw() -> void:
 	var s1 := slots[elegido_idx if _lista(1) else cursor]
 	var sb := slots[bot_idx if _lista(2) else cursor_bot]
 	_texto(String(s1.nombre).to_upper(), X_P1, 488, 34, Color.WHITE, 8)
-	_texto(String(sb.nombre).to_upper(), X_BOT, 488, 34, Color.WHITE, 8)
+	if not modo_torre:
+		_texto(String(sb.nombre).to_upper(), X_BOT, 488, 34, Color.WHITE, 8)
 
 	_texto("VS", CENTRO, 150, 64, COLOR_CURSOR, 12)
 	_dibujar_stats(s1, sb)
@@ -528,11 +576,13 @@ func _draw() -> void:
 		_texto(aviso, x_aviso, 138, 38, Color(1.0, 0.35, 0.3, alfa), 10)
 	if _lista(1):
 		_texto("¡LISTO!", X_P1, 140, 48, COLOR_CURSOR, 12)
-	if _lista(2):
+	if _lista(2) and not modo_torre:
 		_texto("¡LISTO!", X_BOT, 140, 48, COLOR_CURSOR, 12)
 	if online:
 		_dibujar_estado_online()
-	elif not confirmado and fase == 1:
+	else:
+		_dibujar_dificultad()
+	if not online and not confirmado and fase == 1:
 		var p := 0.6 + 0.4 * sin(frames * 0.15)
 		_texto("ELEGÍ EL RIVAL (CPU)", X_BOT, 512, 20, Color(1.0, 0.75, 0.75, p), 6)
 
@@ -543,7 +593,41 @@ func _draw() -> void:
 			ayuda = "Esc: cambiar tu personaje"
 	elif fase == 1:
 		ayuda = "Flechas: mover   ·   A o Enter: elegir rival   ·   Esc: cambiar tu personaje"
+	elif fase == 2:
+		ayuda = "← →: dificultad   ·   A o Enter: ¡a pelear!   ·   Esc: cambiar el rival"
 	_texto(ayuda, CENTRO, 714, 15, Color(1, 1, 1, 0.55), 3)
+
+
+## Modo Torre: en el lado derecho, solo cuántos pisos hay (sin spoilers).
+func _dibujar_lista_torre() -> void:
+	_texto("%d PISOS" % Torre.cantidad(), X_BOT, 250, 44, Color.WHITE, 8)
+	_texto("¿Quién te espera arriba?", X_BOT, 295, 22, Color(1.0, 0.75, 0.75), 5)
+	var pulso := 0.4 + 0.3 * sin(frames * 0.1)
+	_texto("?", X_BOT, 410, 110, Color(1, 1, 1, pulso), 10)
+
+
+## Selector de dificultad (contra la CPU), entre las stats y la grilla.
+func _dibujar_dificultad() -> void:
+	if modo_torre or (fase < 2 and not confirmado):
+		return
+	var activo := fase == 2 and not confirmado
+	var caja := Rect2(CENTRO - 190, 448, 380, 44)
+	draw_rect(caja, Color(0.05, 0.04, 0.1, 0.85))
+	draw_rect(caja, Color(COLOR_CURSOR, 0.9 if activo else 0.4), false, 2.0)
+	var p := 0.6 + 0.4 * sin(frames * 0.2) if activo else 1.0
+	var t := _nombre_dificultad(dificultad)
+	if activo:
+		t = "◀  %s  ▶" % t
+	_texto("DIFICULTAD", CENTRO, 440, 16, Color(1, 1, 1, 0.7), 4)
+	var col := COLOR_CURSOR
+	match dificultad:
+		-1:
+			col = Color(0.7, 0.7, 0.8)
+		0:
+			col = Color(0.45, 0.95, 0.5)
+		2:
+			col = Color(1.0, 0.45, 0.35)
+	_texto(t, CENTRO, 480, 26, Color(col, p), 6)
 
 
 func _dibujar_fondo() -> void:
@@ -576,9 +660,11 @@ func _dibujar_stats(s1: Dictionary, sb: Dictionary) -> void:
 			var r1 := Rect2(CENTRO - 8.0 - (s + 1) * 15.0, y + 10, 12, 18)
 			var rb := Rect2(CENTRO + 8.0 + s * 15.0 + 3.0, y + 10, 12, 18)
 			draw_rect(r1, COLOR_P1 if v1 >= 0 and s < roundi(v1) else Color(0.18, 0.18, 0.25))
-			draw_rect(rb, COLOR_BOT if vb >= 0 and s < roundi(vb) else Color(0.18, 0.18, 0.25))
+			if not modo_torre:  # en la torre no hay un rival elegido
+				draw_rect(rb, COLOR_BOT if vb >= 0 and s < roundi(vb) else Color(0.18, 0.18, 0.25))
 		_texto("?" if v1 < 0 else str(roundi(v1)), CENTRO - 180, y + 27, 22, COLOR_P1, 5)
-		_texto("?" if vb < 0 else str(roundi(vb)), CENTRO + 180, y + 27, 22, COLOR_BOT, 5)
+		if not modo_torre:
+			_texto("?" if vb < 0 else str(roundi(vb)), CENTRO + 180, y + 27, 22, COLOR_BOT, 5)
 
 
 ## Devuelve -1 si no hay stats (se muestra "?").
@@ -635,6 +721,14 @@ func _dibujar_cursores() -> void:
 	var pulso := 0.6 + 0.4 * sin(frames * 0.15)
 	if online:
 		_dibujar_cursores_online(pulso)
+		return
+	if modo_torre:
+		var rt := _rect_slot(cursor)
+		if fase == 0:
+			draw_rect(rt.grow(5), Color(COLOR_CURSOR, pulso), false, 4.0)
+		else:
+			draw_rect(rt.grow(2), Color.WHITE, false, 3.0)
+		_etiqueta(Vector2(rt.get_center().x, rt.position.y - 14), "1P", COLOR_P1)
 		return
 	# El cursor que se está moviendo parpadea; el otro queda fijo.
 	var rb := _rect_slot(cursor_bot)

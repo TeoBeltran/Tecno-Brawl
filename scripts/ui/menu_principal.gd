@@ -1,8 +1,9 @@
 class_name MenuPrincipal
 extends Control
-## Menú principal: Jugar (1P vs bot), Jugar en LAN, Controles y Salir.
+## Menú principal: Jugar (1P vs CPU), Modo Torre, Jugar en LAN, Controles y Salir.
 
 signal jugar
+signal torre
 signal lan
 
 var botones: Array[Button] = []
@@ -46,10 +47,14 @@ func _ready() -> void:
 	caja.add_child(sub)
 
 	caja.add_child(_espacio(20))
-	var b_jugar := _boton("JUGAR  (1P vs Bot)", caja)
+	var b_jugar := _boton("JUGAR  (1P vs CPU)", caja)
 	b_jugar.pressed.connect(func() -> void:
 		Sonido.tocar("menu_elegir")
 		jugar.emit())
+	var b_torre := _boton("TORRE OFFICE PARK", caja)
+	b_torre.pressed.connect(func() -> void:
+		Sonido.tocar("menu_elegir")
+		torre.emit())
 	var b_lan := _boton("JUGAR EN LAN", caja)
 	b_lan.pressed.connect(func() -> void:
 		Sonido.tocar("menu_elegir")

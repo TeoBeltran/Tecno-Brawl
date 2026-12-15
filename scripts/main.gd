@@ -13,6 +13,9 @@ var en_transicion := false
 var cola: Array = []
 ## True en las pantallas conectadas a otra PC (selección y pelea LAN).
 var en_online := false
+## Modo Torre: tu personaje y el piso en el que vas.
+var torre_jugador: CharacterData
+var torre_piso := 0
 
 var capa: CanvasLayer
 var negro: ColorRect
@@ -103,6 +106,7 @@ func _nuevo_menu() -> MenuPrincipal:
 	var menu := MenuPrincipal.new()
 	menu.jugar.connect(ir_a_seleccion)
 	menu.lan.connect(ir_a_menu_lan)
+	menu.torre.connect(ir_a_torre_seleccion)
 	return menu
 
 
@@ -113,15 +117,17 @@ func ir_al_menu() -> void:
 
 func ir_a_seleccion() -> void:
 	var sel := SeleccionPersonaje.new()
-	sel.elegido.connect(ir_a_pelea)
+	sel.elegido.connect(func(d1: CharacterData, d2: CharacterData) -> void:
+		ir_a_pelea(d1, d2, sel.dificultad))
 	sel.volver.connect(ir_al_menu)
 	_cambiar_a(sel, "SELECCIÓN DE PERSONAJE")
 
 
-func ir_a_pelea(datos_p1: CharacterData, datos_p2: CharacterData) -> void:
+func ir_a_pelea(datos_p1: CharacterData, datos_p2: CharacterData, dificultad := -1) -> void:
 	var pelea := Pelea.new()
 	pelea.datos_p1 = datos_p1
 	pelea.datos_p2 = datos_p2
+	pelea.dificultad = dificultad
 	pelea.volver_al_menu.connect(ir_al_menu)
 	_cambiar_a(pelea, "%s  VS  %s" % [datos_p1.nombre.to_upper(), datos_p2.nombre.to_upper()], "¡A pelear!")
 
@@ -166,3 +172,56 @@ func _salir_de_online() -> void:
 func _al_desconectarse(motivo: String) -> void:
 	if en_online:
 		ir_a_menu_lan(motivo)
+
+
+# ------------------------------------------------------------------ Modo Torre
+
+func ir_a_torre_seleccion() -> void:
+	var sel := SeleccionPersonaje.new()
+	sel.modo_torre = true
+	sel.elegido.connect(func(d1: CharacterData, _d2: CharacterData) -> void:
+		torre_jugador = d1
+		torre_piso = 0
+		ir_a_torre())
+	sel.volver.connect(ir_al_menu)
+	_cambiar_a(sel, "TORRE OFFICE PARK", "Elegí tu luchador")
+
+
+## estado: "normal", "subio" (recién ganó), "perdio" o "completada".
+func ir_a_torre(estado := "normal", rival := "") -> void:
+	var t := PantallaTorre.new()
+	t.jugador = torre_jugador
+	t.piso = torre_piso
+	t.estado_inicial = estado
+	t.rival_perdio = rival
+	t.pelear.connect(ir_a_pelea_torre)
+	t.abandonar.connect(ir_al_menu)
+	var titulo := "TORRE OFFICE PARK"
+	var sub := "Piso %d de %d" % [mini(torre_piso + 1, Torre.cantidad()), Torre.cantidad()]
+	if estado == "completada":
+		titulo = "¡TORRE COMPLETADA!"
+		sub = ""
+	elif estado == "perdio":
+		sub = "Perdiste en el piso %d" % (torre_piso + 1)
+	_cambiar_a(t, titulo, sub)
+
+
+func ir_a_pelea_torre() -> void:
+	var rival := Torre.crear_rival(torre_piso)
+	var pelea := Pelea.new()
+	pelea.datos_p1 = torre_jugador
+	pelea.datos_p2 = rival
+	pelea.dificultad = int(Torre.PISOS[torre_piso].nivel)
+	pelea.modo_torre = true
+	pelea.torre_terminada.connect(func(gano: bool) -> void:
+		if not gano:
+			ir_a_torre("perdio", rival.nombre)
+			return
+		torre_piso += 1
+		if torre_piso >= Torre.cantidad():
+			ir_a_torre("completada")
+		else:
+			ir_a_torre("subio"))
+	pelea.volver_al_menu.connect(ir_al_menu)
+	var titulo := "JEFE FINAL" if Torre.es_jefe(torre_piso) else "PISO %d" % (torre_piso + 1)
+	_cambiar_a(pelea, titulo, "%s  VS  %s" % [torre_jugador.nombre.to_upper(), rival.nombre.to_upper()])

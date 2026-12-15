@@ -26,12 +26,25 @@ El Jugador 2 tiene un mapeo provisorio (I J K L + numpad 1-6) hasta que se dise�
 Un ataque puede tener su sonido propio con `sonido` (al lanzarlo) y `sonido_impacto` (al pegar); si están vacíos usa los genéricos.
 
 ## Flujo
-Menú → JUGAR → selección de personaje → pelea (J1 vs bot quieto). Menú → JUGAR EN LAN → ver "Multijugador LAN".
+Menú → JUGAR → selección de personaje → dificultad → pelea (J1 vs CPU). Menú → JUGAR EN LAN → ver "Multijugador LAN".
 En la selección: flechas para mover, A o Enter para elegir, Esc para volver.
 - Fila 1: el equipo de Tecnolar (Gonza, Franco, Elias, Ian, Katana, El Psico, Fede, Tizi, Mateo, Gabi). Libres: Gonza, Franco, Elias, Ian y Katana. El bot es el siguiente libre después del tuyo.
 - Fila 2: **Aleatorio** (elige uno de los jugables al azar; el bot es el siguiente libre después del que salió) y personajes futuros bloqueados (Puff, Bombardilo, Linyera, Wolverine, Ojos Locos, IT del Abastecedor, Falso Viernes, Mr. Increíble, Capitán Delphi; lista `FUTUROS`).
 - Stats (1-10): Defensa, Ataque, Velocidad y Rango. Los personajes programados las calculan solas (`CharacterData`); el resto usa los valores de diseño de `EQUIPO` en `scripts/ui/seleccion_personaje.gd`.
 - Íconos de la grilla: `icons/<id>.png` (120×160). Si falta, usa un `icons/bloqueado_NN.png`.
+
+## CPU (pelea contra la máquina)
+Después de elegir tu personaje y el del rival se elige la dificultad con ← →: **Práctica** (el bot quieto de siempre), **Fácil**, **Intermedio** o **Difícil**. Se recuerda la última elegida.
+La IA está en `scripts/control/controlador_bot.gd` (`ControladorBot`): aprieta botones como un jugador. Ve al rival con atraso (tiempo de reacción), tira un dado una vez por cada ataque que ve venir para decidir si bloquea, a veces castiga golpes fallados o recibe saltos con una piña, y cada tanto decide un plan (acercarse, pegar, especial, saltar, esperar, alejarse).
+La dificultad son solo los números de `NIVELES` (reacción, bloqueo, agresividad, combos, errores…). Difícil es el máximo pero está pensado para ganarle sin sufrir: reacciona como una persona atenta, no perfecto.
+
+## Torre Office Park (modo torre)
+Menú → TORRE OFFICE PARK → elegís tu personaje → peleás piso por piso contra la CPU en un orden fijo. El último piso es el jefe.
+- Orden actual (para el testeo): Gonza (Fácil), Katana (Fácil), Ian (Intermedio), Elias (Intermedio), Franco (Difícil) y **Gonza jefe** (nivel "Jefe": un poco más que Difícil y 20% más de vida).
+- Para cambiar el orden, los rivales, la dificultad o la vida extra se toca solo `PISOS` en `scripts/torre/torre.gd`. La pantalla de la torre se arma sola con la cantidad de pisos que haya.
+- La dificultad de cada piso es interna: no se muestra en ningún lado (ni en la torre ni en la pelea).
+- Si perdés: Reintentar el piso o Abandonar. La vida se recupera en cada piso. Cada pelea es al mejor de 3 rounds.
+- En la pausa de la pelea, "Abandonar torre" vuelve al menú.
 
 ## Multijugador LAN
 Menú → JUGAR EN LAN. Las dos PCs tienen que estar en la misma red (Wi-Fi o cable) y tener **la misma versión** del juego.
@@ -48,11 +61,12 @@ Cómo funciona (`scripts/core/red.gd` = autoload `Red`, `scripts/pelea/lockstep.
 Si se cambian números de personajes o reglas, subir `VERSION` en `red.gd` para que no se junten versiones distintas.
 
 ## Dónde está cada cosa
+- `scripts/torre/`: Modo Torre (`torre.gd` = los pisos, `pantalla_torre.gd` = la pantalla).
 - `scripts/ui/`: menú principal, menú LAN (`menu_lan.gd`) y selección de personaje.
 - `scripts/core/red.gd`: salas, búsqueda en la red y mensajes entre las dos PCs. `scripts/pelea/lockstep.gd`: sincronización de la pelea online.
 - `scripts/personajes/<nombre>.gd` (gonza, franco, elias, ian, katana, generico): **números de cada personaje** (vida, velocidades, daño y frames de cada ataque). Para balancear, se toca acá.
 - `scripts/data/`: fichas de personaje (`CharacterData`) y de ataque (`AttackData`).
-- `scripts/control/`: controladores (jugador, bot, red). El luchador no sabe quién lo maneja.
+- `scripts/control/`: controladores (jugador, bot quieto, IA de la CPU, red). El luchador no sabe quién lo maneja.
 - `scripts/pelea/luchador.gd`: máquina de estados, carga, bloqueo, hurtboxes y dibujo del luchador.
 - `scripts/pelea/pelea.gd`: rounds, tiempo, golpes, hitstop, ulti, pausa.
 - `scripts/pelea/hud.gd`: barras de vida, tiempo, barra de ulti, cooldowns, mensajes.

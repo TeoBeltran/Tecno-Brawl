@@ -4,3 +4,8 @@ extends RefCounted
 
 func leer() -> InputFrame:
 	return InputFrame.new()
+
+
+## Se llama al empezar cada round (la IA de la CPU limpia lo que tenía pensado).
+func reiniciar() -> void:
+	pass
