@@ -46,6 +46,8 @@ var efectos: CapaEfectos
 var hud: Hud
 var luchadores: Array[Luchador] = []
 var proyectiles: Array[Proyectil] = []
+## Ayudantes invocados (Lore de Adrian).
+var invocaciones: Array[Lore] = []
 
 var estado: EstadoPelea = EstadoPelea.INTRO
 var frames_estado := 0
@@ -197,6 +199,9 @@ func _empezar_round() -> void:
 	for p in proyectiles:
 		p.queue_free()
 	proyectiles.clear()
+	for inv in invocaciones:
+		inv.queue_free()
+	invocaciones.clear()
 	tiempo = TIEMPO_ROUND
 	frames_tiempo = 0
 	hitstop = 0
@@ -342,6 +347,11 @@ func _tick_combate() -> void:
 		l.tick()
 	for p in proyectiles:
 		p.tick()
+	for inv in invocaciones.duplicate():
+		inv.tick()
+		if not inv.vivo:
+			invocaciones.erase(inv)
+			inv.queue_free()
 	_chequear_golpes()
 	_chequear_proyectiles()
 	_resolver_empuje()
@@ -504,10 +514,15 @@ func _chequear_proyectiles() -> void:
 			continue
 		for caja in defensor.hurtboxes():
 			if p.caja().intersects(caja):
-				if p.ataque.proyectil_tipo == "vehiculo":
-					p.ya_pego = true  # la moto sigue de largo
+				if p.ataque.proyectil_tipo == "vehiculo" or p.ataque.proyectil_tipo == "fijo":
+					p.ya_pego = true  # la moto sigue de largo; el aire queda soplando
 				else:
 					p.vivo = false
+				if p.ataque.proyectil_un_golpe:
+					# Los que salieron juntos ya no pegan (ulti del Psico: un solo daño).
+					for q in proyectiles:
+						if q != p and q.dueno == p.dueno and q.ataque == p.ataque:
+							q.ya_pego = true
 				_resolver_golpe(p.dueno, defensor, p.ataque, p.position, p.dir)
 				break
 		if p.position.x < -450.0 or p.position.x > 1730.0:
@@ -659,7 +674,8 @@ func lanzar_proyectil(l: Luchador, a: AttackData) -> void:
 				p.gravedad = a.proyectil_gravedad
 			"cae":
 				# Cae desde arriba justo donde está el rival ahora.
-				p.position = Vector2(l.rival.position.x, -80.0)
+				var dx := (i - (maxi(1, a.proyectil_cantidad) - 1) / 2.0) * a.proyectil_separacion
+				p.position = Vector2(l.rival.position.x + dx, 150.0 if a.proyectil_visible_esperando else -80.0)
 				p.vel = Vector2(0.0, 4.0)
 				p.gravedad = a.proyectil_gravedad
 				p.espera = a.proyectil_espera
@@ -667,10 +683,60 @@ func lanzar_proyectil(l: Luchador, a: AttackData) -> void:
 				# Entra desde el borde de atrás y cruza toda la pantalla.
 				var x0 := LIMITE_IZQ - 250.0 if l.mirando == 1 else LIMITE_DER + 250.0
 				p.position = Vector2(x0, Luchador.SUELO_Y + a.proyectil_origen.y)
+			"fijo":
+				# Queda quieto adelante (el aire del Psico).
+				p.vel = Vector2.ZERO
+		if a.proyectil_vida > 0:
+			p.vida = a.proyectil_vida
 		mundo.add_child(p)
 		proyectiles.append(p)
 	mundo.move_child(efectos, -1)
 	Sonido.tocar("proyectil")
+
+
+## Especial 1 de Adrian: Lore aparece adelante y hace lo suyo sola.
+func invocar(l: Luchador, a: AttackData) -> void:
+	var lo := Lore.new()
+	lo.dueno = l
+	lo.ataque = a
+	lo.dir = l.mirando
+	lo.position = Vector2(clampf(l.position.x + l.mirando * 90.0, LIMITE_IZQ, LIMITE_DER), Luchador.SUELO_Y)
+	mundo.add_child(lo)
+	invocaciones.append(lo)
+	mundo.move_child(efectos, -1)
+	Sonido.tocar("especial")
+
+
+## Sobres de Lore: muy rápidos, solo se borran al pegar o al tocar un borde.
+func lanzar_sobre(lo: Lore, a: AttackData, vel: Vector2) -> void:
+	var p := Proyectil.new()
+	p.dueno = lo.dueno
+	p.ataque = a
+	p.dir = lo.dir
+	p.position = lo.position + Vector2(a.proyectil_origen.x * lo.dir, a.proyectil_origen.y)
+	p.vel = vel
+	p.limites = true
+	mundo.add_child(p)
+	proyectiles.append(p)
+	mundo.move_child(efectos, -1)
+	Sonido.tocar("proyectil")
+
+
+## Ulti de Adrian: un cartel que vuela corto hacia el rival.
+func lanzar_cartel(l: Luchador, u: AttackData, i: int) -> void:
+	var a := u.sub_ataque
+	var p := Proyectil.new()
+	p.dueno = l
+	p.ataque = a
+	p.dir = l.mirando
+	var alturas := [-150.0, -105.0, -175.0, -125.0, -90.0, -160.0]
+	p.position = l.position + Vector2(a.proyectil_origen.x * l.mirando, alturas[i % alturas.size()])
+	p.vel = Vector2(a.proyectil_velocidad * l.mirando, 0.0)
+	p.vida = u.cartel_vida
+	p.texto = String(u.carteles[i])
+	mundo.add_child(p)
+	proyectiles.append(p)
+	mundo.move_child(efectos, -1)
 
 
 ## Ulti de Katana: la línea cruza la pantalla a la altura y (del mundo) y

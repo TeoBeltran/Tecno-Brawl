@@ -12,7 +12,7 @@ func texto(t: String, pos: Vector2, col: Color, tam: int, duracion := 40) -> voi
 
 
 ## Globo de diálogo arriba de la cabeza del luchador (lo sigue mientras dura).
-func dialogo(l: Luchador, t: String, duracion := 80) -> void:
+func dialogo(l: Node2D, t: String, duracion := 80) -> void:
 	dialogos = dialogos.filter(func(d: Dictionary) -> bool: return d.l != l)
 	dialogos.append({"l": l, "t": t, "vida": duracion, "max": duracion})
 
@@ -75,7 +75,9 @@ func _draw() -> void:
 
 
 func _dibujar_globo(d: Dictionary) -> void:
-	var l: Luchador = d.l
+	var l = d.l  # un Luchador o Lore (los dos tienen alto())
+	if not is_instance_valid(l):
+		return
 	var fuente := ThemeDB.fallback_font
 	var tam := 22
 	var t: String = d.t
@@ -84,7 +86,7 @@ func _dibujar_globo(d: Dictionary) -> void:
 	var edad: int = d.max - d.vida
 	var escala := minf(1.0, 0.6 + edad * 0.08)
 	var alfa := clampf(d.vida / 12.0, 0.0, 1.0)
-	var punta := l.position + Vector2(0, -l.alto() - 22)
+	var punta: Vector2 = l.position + Vector2(0, -l.alto() - 22)
 	var w := (medida.x + 28) * escala
 	var h := (medida.y + 14) * escala
 	var cx := clampf(punta.x, w / 2.0 + 8, 1272 - w / 2.0)

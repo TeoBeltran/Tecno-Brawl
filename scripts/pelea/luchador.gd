@@ -42,6 +42,11 @@ var f_active := 0
 var f_recovery := 0
 var golpe_disponible := false
 var golpes_restantes := 0
+## Gas del Psico: frames que le quedan, el ataque (caja y daño) y los frames
+## seguidos que el rival lleva adentro.
+var gas_frames := 0
+var gas_ataque: AttackData = null
+var gas_contacto := 0
 var frames_desde_golpe := 0
 var boton_carga := ""
 var stun := 0
@@ -119,6 +124,7 @@ func reiniciar(x: float, mirar: int) -> void:
 	lentitud_frames = 0
 	lentitud_factor = 1.0
 	transformado_frames = 0
+	gas_frames = 0
 	queue_redraw()
 
 
@@ -171,6 +177,8 @@ func tick() -> void:
 		frames_ko_suelo += 1
 	if transformado_frames > 0:
 		transformado_frames -= 1
+	if gas_frames > 0:
+		_tick_gas()
 	_frames_toque += 1
 	if lentitud_frames > 0:
 		lentitud_frames -= 1
@@ -492,12 +500,26 @@ func _tick_ataque() -> void:
 		if a.es_proyectil:
 			if pelea:
 				pelea.lanzar_proyectil(self, a)
+		elif a.invoca != "":
+			if pelea:
+				pelea.invocar(self, a)
+		elif a.gas_frames > 0:
+			gas_frames = a.gas_frames
+			gas_ataque = a
+			gas_contacto = 0
 		else:
 			golpe_disponible = true
 	elif en_activo() and not golpe_disponible and golpes_restantes > 0 and a.intervalo_golpes > 0:
 		frames_desde_golpe += 1
 		if frames_desde_golpe >= a.intervalo_golpes:
 			golpe_disponible = true
+
+	# Ulti de Adrian: los carteles salen de a uno mientras dura la ráfaga.
+	if a.carteles.size() > 0 and en_activo() and pelea:
+		var k := f - f_startup - 1
+		var iv := maxi(1, a.intervalo_carteles)
+		if k % iv == 0 and k / iv < a.carteles.size():
+			pelea.lanzar_cartel(self, a, k / iv)
 
 	if f > f_startup + f_active:
 		golpe_disponible = false
@@ -607,6 +629,44 @@ func _dibujar_estela() -> void:
 	var e := datos.sprite_escala * k
 	draw_set_transform(Vector2(-130.0 * k, -80.0), 0.0, Vector2(e, e))
 	draw_texture(tiras[idx], -datos.sprite_centro_proyectil)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Gas del Psico: cada 60 frames que el rival pasa adentro, le saca gas_danio.
+func _tick_gas() -> void:
+	gas_frames -= 1
+	if rival == null or rival.estado == Estado.KO or estado == Estado.KO:
+		gas_frames = 0 if estado == Estado.KO else gas_frames
+		return
+	var caja := a_mundo(gas_ataque.hitbox)
+	var adentro := false
+	for c in rival.hurtboxes():
+		if caja.intersects(c):
+			adentro = true
+			break
+	if not adentro:
+		return
+	gas_contacto += 1
+	if gas_contacto % 60 == 0:
+		rival.vida = maxf(0.0, rival.vida - gas_ataque.gas_danio)
+		rival.flash = 6
+		if pelea:
+			pelea.efectos.texto("-%d" % int(gas_ataque.gas_danio), rival.position + Vector2(0, -200), Color(0.6, 1.0, 0.3), 22, 45)
+		if rival.vida <= 0.0:
+			rival.recibir_golpe(gas_ataque, mirando)  # cae noqueado
+
+
+## La nube de gas, encima del personaje y un poco transparente.
+func _dibujar_gas() -> void:
+	if gas_frames <= 0:
+		return
+	var tiras: Array = datos.sprites.get("gas", [])
+	if tiras.is_empty():
+		return
+	var alfa := clampf(gas_frames / 30.0, 0.0, 1.0) * 0.7
+	var e := datos.sprite_escala
+	draw_set_transform(Vector2(0, -110), 0.0, Vector2(e, e))
+	draw_texture(tiras[int(gas_frames / 8.0) % tiras.size()], -datos.sprite_centro_proyectil, Color(1, 1, 1, alfa))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -812,6 +872,7 @@ func _draw() -> void:
 
 	if not datos.sprites.is_empty():
 		_dibujar_sprite()
+		_dibujar_gas()
 		_dibujar_extras()
 		return
 
@@ -1024,6 +1085,10 @@ func _frame_ataque(anim: String) -> int:
 		return 0
 	# Ataques con tira propia (Paquetazo de Elias, especiales de Katana):
 	# 0 = preparación, 1 = dash o carga, 2 = golpe (todo el activo), 3 = recuperación.
+	if a.anim_prepara_en_3 and anim == a.anim:
+		if f <= f_startup:
+			return mini(2, int(f * 3.0 / maxf(1.0, f_startup)))
+		return 3
 	if a.anim != "" and anim == a.anim:
 		if f <= f_startup:
 			return 0 if f <= f_startup / 2.0 else 1

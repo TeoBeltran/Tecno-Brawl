@@ -164,8 +164,8 @@ func _dist(r: Dictionary) -> float:
 func _alcance(a: AttackData) -> float:
 	if a == null:
 		return 0.0
-	if a.es_proyectil or a.es_rayo or a.corte_pantalla:
-		return 2000.0
+	if a.es_proyectil or a.es_rayo or a.corte_pantalla or a.invoca != "":
+		return 2000.0  # (invoca: Lore de Adrian, que tira sobres)
 	var al := a.hitbox.position.x + a.hitbox.size.x
 	if a.dash_velocidad != 0.0:
 		al += absf(a.dash_velocidad) * (a.startup + a.active) * 0.7
@@ -278,7 +278,7 @@ func _decidir(r: Dictionary) -> void:
 			var a := yo.datos.ataque(id)
 			if a == null or yo.cooldowns.get(id, 0) > 0:
 				continue
-			var de_lejos := a.es_proyectil or a.es_rayo
+			var de_lejos := a.es_proyectil or a.es_rayo or a.invoca != ""
 			if (de_lejos and d > 200.0) or (not de_lejos and d <= _alcance(a) + CUERPO):
 				_poner([{"n": 1, "pres": [id]}, {"n": 12}])
 				return

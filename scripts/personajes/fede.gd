@@ -8,9 +8,11 @@ extends RefCounted
 ## Rango Golpe 6 · Rango Esp 6.
 ##
 ## Sprites: personajes/Fede/sprites/<animación>.png (tiras de 4 frames de
-## 560x400, pies en (280, 380)), de Fede2..5.jpeg. "peluca" es ponerse la
+## 560x400, pies en (280, 380)), de Fede2..6.jpeg. "peluca" es ponerse la
 ## peluca y dispararla, "peluca_vuela" el proyectil, "rush" tomar la lata,
 ## "rush_dash" salir disparado, "rush_fin" frenar y "estela" la estela verde.
+## De Fede6.jpeg: "ulti_monster" (latas, tomar, cargar, lanzar) y
+## "rasenshuriken" el proyectil de la ulti.
 
 const CARPETA := "res://personajes/Fede/sprites/"
 const ANIMACIONES := [
@@ -18,6 +20,7 @@ const ANIMACIONES := [
 	"punch", "kick", "low_kick", "jump_punch", "jump_kick",
 	"grab", "hit", "ko", "victory",
 	"peluca", "peluca_vuela", "rush", "rush_dash", "rush_fin", "estela",
+	"ulti_monster", "rasenshuriken",
 ]
 
 
@@ -125,18 +128,18 @@ static func crear() -> CharacterData:
 		"dash_velocidad": 12.1, "corta_al_pegar": true,
 		"cooldown": 180, "medidor_al_usar": 3.0,
 	})
-	# Ulti provisoria: Monster Rush potenciado (más daño, más recorrido y la
-	# estela más grande). Usa los mismos sprites.
+	# Ulti: saca una Monster blanca y una rosa, se las toma, carga el
+	# rasenshuriken con el logo de Monster y lo lanza recto (Fede6).
 	_agregar(d, {
-		"id": "ulti", "nombre": "Monster Rush potenciado", "pose": "ulti",
-		"dialogos": ["¡MONSTER RUSH... RECARGADO!"],
-		"anim": "rush", "anim_activo": "rush_dash", "anim_recuperacion": "rush_fin",
-		"estela": "estela", "estela_escala": 1.8,
-		"danio": 240.0, "nivel": AttackData.Nivel.MEDIO,
-		"startup": 18, "active": 20, "recovery": 18,
+		"id": "ulti", "nombre": "Rasenshuriken Monster", "pose": "ulti",
+		"dialogos": ["¡Seré el próximo Hokage de Tortuguitas!"],
+		"anim": "ulti_monster", "anim_prepara_en_3": true,
+		"danio": 240.0, "nivel": AttackData.Nivel.ALTO,
+		"startup": 63, "active": 4, "recovery": 30,
 		"hitstun": 40, "blockstun": 20, "hitstop": 14,
-		"hitbox": Rect2(20, -160, 85, 160), "empuje": 16.0, "lanza": 10.0, "temblor": true,
-		"dash_velocidad": 18.0, "corta_al_pegar": true,
+		"empuje": 18.0, "lanza": 10.0, "temblor": true,
+		"es_proyectil": true, "proyectil_velocidad": 11.0, "proyectil_sprite": "rasenshuriken",
+		"proyectil_origen": Vector2(125, -140), "proyectil_tamano": Vector2(120, 120),
 	})
 	return d
 

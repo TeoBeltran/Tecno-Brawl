@@ -122,6 +122,7 @@ func _armar_slots() -> void:
 		"gonza": PersonajeGonza.crear(), "franco": PersonajeFranco.crear(),
 		"elias": PersonajeElias.crear(), "ian": PersonajeIan.crear(),
 		"katana": PersonajeKatana.crear(), "tizi": PersonajeTizi.crear(), "fede": PersonajeFede.crear(),
+		"psico": PersonajePsico.crear(),
 	}
 	var n_relleno := 0
 	for e: Dictionary in EQUIPO:

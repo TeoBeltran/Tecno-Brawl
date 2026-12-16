@@ -110,6 +110,36 @@ enum Nivel { ALTO, MEDIO, BAJO }
 ## del Monster Rush de Fede) y su escala.
 @export var estela: String = ""
 @export var estela_escala: float = 1.0
+## Con anim: la preparación se reparte en 3 tiempos (frames 0, 1 y 2) y el
+## frame 3 queda desde que sale el golpe (ulti de Fede: latas, tomar,
+## cargar y lanzar).
+@export var anim_prepara_en_3: bool = false
+## Invocación (especial 1 de Adrian): al salir el golpe aparece este ayudante
+## adelante ("lore"). El ataque en sí no pega; el daño y la caja son los del dash
+## del ayudante.
+@export var invoca: String = ""
+## Ataque de lo que tira otro (los sobres de Lore, los carteles de la ulti de Adrian).
+var sub_ataque: AttackData = null
+## Ulti de Adrian: carteles que salen volando hacia el rival mientras dura el
+## activo, uno cada intervalo_carteles frames, y los frames que vuelan (corto alcance).
+@export var carteles: Array = []
+@export var intervalo_carteles: int = 10
+@export var cartel_vida: int = 24
+## Gas (especial 1 del Psico): al salir el golpe lo rodea una nube que lo sigue
+## gas_frames frames. La caja es la hitbox del ataque; hace gas_danio por cada
+## segundo (60 frames) que el rival está adentro. No frena al rival.
+@export var gas_frames: int = 0
+@export var gas_danio: float = 0.0
+## Frames que dura el proyectil (0 = hasta salir de la pantalla). Tipo "fijo":
+## queda quieto donde aparece (aire del Psico) y empuja una sola vez.
+@export var proyectil_vida: int = 0
+## Tipo "cae" con varios: distancia en x entre uno y otro (ulti del Psico).
+@export var proyectil_separacion: float = 0.0
+## Entre todos los que salen juntos pegan una sola vez (ulti del Psico).
+@export var proyectil_un_golpe: bool = false
+## Tipo "cae": se ve arriba del rival mientras espera (aires del Psico), en vez
+## de caer desde afuera de la pantalla.
+@export var proyectil_visible_esperando: bool = false
 ## Transformación (ulti de Tizi): al terminar la preparación activa el modo
 ## transformado del personaje (ver CharacterData.transformacion_*).
 @export var transforma: bool = false
@@ -130,8 +160,8 @@ enum Nivel { ALTO, MEDIO, BAJO }
 
 @export_group("Proyectil (más opciones)")
 ## "recto" (va derecho), "arco" (con gravedad), "cae" (cae desde arriba sobre
-## el rival, después de proyectil_espera) o "vehiculo" (entra desde el borde de
-## atrás y cruza toda la pantalla).
+## el rival, después de proyectil_espera), "vehiculo" (entra desde el borde de
+## atrás y cruza toda la pantalla) o "fijo" (queda quieto adelante).
 @export var proyectil_tipo: String = "recto"
 @export var proyectil_cantidad: int = 1
 ## Velocidad vertical inicial de cada proyectil (tipo "arco"), uno por proyectil.
