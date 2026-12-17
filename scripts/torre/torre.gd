@@ -10,7 +10,7 @@ extends RefCounted
 ##          (se muestra bloqueado hasta la "version").
 ##   fin_titulo / fin_texto: pantalla al completarlo (%s = tu personaje).
 ## Cada piso:
-##   id: personaje (gonza, franco, elias, ian, katana, tizi, fede, psico, adrian).
+##   id: personaje (gonza, franco, elias, ian, katana, tizi, fede, psico, delphi, adrian).
 ##   nivel: dificultad interna de la CPU (0 Fácil, 1 Intermedio, 2 Difícil,
 ##          3 Jefe). No se muestra en ningún lado.
 ##   vida: multiplica la vida del rival (opcional).
@@ -95,7 +95,7 @@ static func crear_personaje(id: String, skin := 0) -> CharacterData:
 		"franco":
 			return PersonajeFranco.crear(skin)
 		"elias":
-			return PersonajeElias.crear()
+			return PersonajeElias.crear(skin)
 		"ian":
 			return PersonajeIan.crear()
 		"katana":
@@ -106,6 +106,8 @@ static func crear_personaje(id: String, skin := 0) -> CharacterData:
 			return PersonajeFede.crear()
 		"psico":
 			return PersonajePsico.crear()
+		"delphi":
+			return PersonajeDelphi.crear()
 		"adrian":
 			return PersonajeAdrian.crear()  # jefe final, no se elige
 	return PersonajeGenerico.crear()

@@ -156,6 +156,37 @@ var sub_ataque: AttackData = null
 ## transformado del personaje (ver CharacterData.transformacion_*).
 @export var transforma: bool = false
 
+@export_group("Capitán Delphi")
+## Al terminar el activo (o apenas pega, con corta_al_pegar) sale enseguida este
+## otro ataque, sin recuperación en el medio ("¡Por Delphi!": dash -> lanzazos).
+@export var encadena: String = ""
+## Con varios golpes: repite el dibujo del golpe una vez por cada intervalo_golpes.
+@export var anim_por_golpe: bool = false
+## Agarre en dos tiempos ("Begin... End!"): después de agarrar lo retiene estos
+## frames y recién ahí pega sub_ataque. El rival tiene UN intento de escaparse
+## apretando bloqueo de nuevo en los últimos agarre_ventana frames; si le sale,
+## no hay segundo golpe y el que agarró queda lento agarre_lento frames.
+@export var agarre_espera: int = 0
+@export var agarre_ventana: int = 0
+@export var agarre_lento: int = 0
+## Especial de música: vinilo, bola disco y gallina (en ese orden), cada uno con
+## su ataque. La bola sale mezcla_espera_1 frames después del vinilo y la gallina
+## mezcla_espera_2 frames después de que la bola toca el piso. El cooldown
+## arranca al salir la gallina, o cuando le cortan el especial.
+var mezcla: Array = []
+@export var mezcla_espera_1: int = 30
+@export var mezcla_espera_2: int = 15
+## Ulti: ventanas de error que caen sobre el rival, una cada intervalo_ventanas.
+var ventanas: Array = []
+@export var intervalo_ventanas: int = 30
+## Texto de la ventana (el proyectil se dibuja como una ventana de error).
+@export var ventana_texto: String = ""
+## El proyectil no desaparece al pegar: sigue su camino sin volver a pegar.
+@export var proyectil_sigue: bool = false
+## Si pega (no bloqueado), el rival queda "drogado" estos frames: se le invierten
+## izquierda y derecha.
+@export var invierte_frames: int = 0
+
 @export_group("Bloqueo de ultis")
 ## No se puede bloquear: solo se esquiva (rayo de Franco, moto de Ian).
 @export var no_bloqueable: bool = false
@@ -173,7 +204,9 @@ var sub_ataque: AttackData = null
 @export_group("Proyectil (más opciones)")
 ## "recto" (va derecho), "arco" (con gravedad), "cae" (cae desde arriba sobre
 ## el rival, después de proyectil_espera), "vehiculo" (entra desde el borde de
-## atrás y cruza toda la pantalla) o "fijo" (queda quieto adelante).
+## atrás y cruza toda la pantalla), "fijo" (queda quieto adelante), "rueda" (cae
+## en el medio de los dos y rueda hacia el rival) o "salta" (va por el piso
+## dando un saltito cada tanto).
 @export var proyectil_tipo: String = "recto"
 @export var proyectil_cantidad: int = 1
 ## Velocidad vertical inicial de cada proyectil (tipo "arco"), uno por proyectil.

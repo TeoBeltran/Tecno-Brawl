@@ -208,7 +208,7 @@ func _actualizar_salas() -> void:
 		set_deferred("listo", true)
 
 
-func _process(_delta: float) -> void:
+func _physics_process(_delta: float) -> void:
 	frames += 1
 	if lbl_puntos and frames % 20 == 0:
 		var base := "Esperando rival" if pantalla == Pantalla.ESPERANDO else "Conectando"

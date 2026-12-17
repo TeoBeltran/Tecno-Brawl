@@ -10,7 +10,9 @@ extends RefCounted
 ## factura que cae y "caparazon" el caparazón girando.
 ## Las hitboxes están medidas sobre los dibujos (a escala 0.667).
 
-const CARPETA := "res://personajes/Elias/sprites/"
+## Skins: carpeta de sprites de cada una (0 = la normal, 1 = EliasB). Solo cambia
+## el dibujo; ataques, stats y textos son los mismos.
+const SKINS := ["res://personajes/Elias/sprites/", "res://personajes/EliasB/sprites/"]
 const ANIMACIONES := [
 	"idle", "walk", "jump", "crouch", "block",
 	"punch", "kick", "low_kick", "jump_punch", "jump_kick",
@@ -19,7 +21,7 @@ const ANIMACIONES := [
 ]
 
 
-static func crear() -> CharacterData:
+static func crear(skin := 0) -> CharacterData:
 	var d := CharacterData.new()
 	d.nombre = "Elias"
 	d.vida_maxima = 1800.0
@@ -33,7 +35,7 @@ static func crear() -> CharacterData:
 	d.color_p1 = Color(0.12, 0.2, 0.55)  # camiseta azul
 	d.color_p2 = Color(0.6, 0.22, 0.2)
 
-	d.sprites = CharacterData.cargar_tiras(CARPETA, ANIMACIONES, 560, 400)
+	d.sprites = CharacterData.cargar_tiras(SKINS[clampi(skin, 0, SKINS.size() - 1)], ANIMACIONES, 560, 400)
 	d.sprite_pies = Vector2(280, 380)
 	d.sprite_escala = 0.667
 	d.sprite_centro_proyectil = Vector2(280, 200)

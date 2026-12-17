@@ -126,7 +126,7 @@ func _abrir_menu(titulo: String, opciones: Array[String]) -> void:
 
 # ------------------------------------------------------------------ loop
 
-func _process(_delta: float) -> void:
+func _physics_process(_delta: float) -> void:
 	frames += 1
 	if revelar_frames > 0:
 		revelar_frames -= 1
@@ -168,7 +168,7 @@ func _leer_input() -> void:
 		"normal":
 			if _apreto("p1_pina", "ui_accept"):
 				Sonido.tocar("menu_elegir")
-				set_process(false)
+				set_physics_process(false)
 				pelear.emit()
 			elif Input.is_action_just_pressed("pausa"):
 				Sonido.tocar("menu_abrir")
@@ -176,7 +176,7 @@ func _leer_input() -> void:
 		"completada":
 			if _apreto("p1_pina", "ui_accept") or Input.is_action_just_pressed("pausa"):
 				Sonido.tocar("menu_elegir")
-				set_process(false)
+				set_physics_process(false)
 				abandonar.emit()
 
 
@@ -200,10 +200,10 @@ func _leer_menu() -> void:
 		match op:
 			"Reintentar":
 				estado = "normal"
-				set_process(false)
+				set_physics_process(false)
 				pelear.emit()
 			"Abandonar":
-				set_process(false)
+				set_physics_process(false)
 				abandonar.emit()
 
 

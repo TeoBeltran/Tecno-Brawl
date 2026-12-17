@@ -35,6 +35,12 @@ var multiplicador_danio := 1.0
 var empuja_al_bloquear := false
 ## Frames que el rival queda lento (moverse y pegar) cuando le bloquea un golpe (Tizi).
 var lento_al_bloquear := 0
+## Detalles de contra_al_bloquear: cuánto empuja, cada cuántos frames puede salir
+## (0 = siempre), si ignora los proyectiles y la frase que dice (Capitán Delphi).
+var contra_empuje := 16.0
+var contra_cada := 0
+var contra_solo_cuerpo := false
+var contra_dialogo := ""
 ## Transformado (Tizi en la ulti): se cura esta parte del daño que hace con sus golpes.
 var cura_por_golpe_transformado := 0.0
 
@@ -105,6 +111,9 @@ func stat_ataque() -> float:
 		var a := ataque(id)
 		if a and a.danio > 0.0:
 			total += a.danio
+			var sigue := ataque(a.encadena) if a.encadena != "" else null
+			if sigue:  # dash + lanzazos (Capitán Delphi)
+				total += sigue.danio * sigue.golpes
 			n += 1
 	if n == 0:
 		return 1.0
@@ -148,7 +157,11 @@ func stat_rango_especial() -> float:
 			if a.anim_activo != "" or a.dialogo_al_activar or a.secuencia.size() > 0:
 				frames = a.active
 			var dash := absf(a.dash_velocidad) * velocidad_movimiento * frames / velocidad_ataque
-			alcance += a.hitbox.position.x + a.hitbox.size.x + dash
+			var llega := a.hitbox.position.x + a.hitbox.size.x
+			var sigue := ataque(a.encadena) if a.encadena != "" else null
+			if sigue:  # el dash termina en otro golpe (Capitán Delphi)
+				llega = maxf(llega, sigue.hitbox.position.x + sigue.hitbox.size.x)
+			alcance += llega + dash
 		n += 1
 	if n == 0:
 		return 1.0

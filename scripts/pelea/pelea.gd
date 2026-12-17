@@ -42,6 +42,10 @@ var _hashes := {}
 var opciones_pausa: Array[String] = OPCIONES_PAUSA
 
 var mundo: Node2D
+## Fondo de esta pelea (índice en Escenario.FONDOS; -1 = al azar) y cuánto está
+## corrido el mundo para que los pies caigan en el piso de ese fondo.
+var fondo := -1
+var base_mundo := Vector2.ZERO
 var efectos: CapaEfectos
 var hud: Hud
 var luchadores: Array[Luchador] = []
@@ -104,7 +108,16 @@ var corte_frames := 0
 func _ready() -> void:
 	mundo = Node2D.new()
 	add_child(mundo)
-	mundo.add_child(Escenario.new())
+	# El fondo sale al azar en cada pelea. Online depende de los personajes, así
+	# las dos PCs ven el mismo.
+	if fondo < 0:
+		fondo = Escenario.al_azar()
+		if online:
+			fondo = posmod(hash(datos_p1.nombre + datos_p2.nombre), Escenario.FONDOS.size())
+	var escenario := Escenario.new(fondo)
+	mundo.add_child(escenario)
+	base_mundo = Vector2(0, escenario.corrimiento())
+	mundo.position = base_mundo
 
 	if datos_p1 == null:
 		datos_p1 = PersonajeGenerico.crear()
@@ -355,6 +368,8 @@ func _tick_combate() -> void:
 		if not inv.vivo:
 			invocaciones.erase(inv)
 			inv.queue_free()
+	for l in luchadores:
+		l.bloqueo_recien = false  # los dos ya lo pudieron leer en este frame
 	_chequear_golpes()
 	_chequear_proyectiles()
 	_resolver_empuje()
@@ -517,7 +532,7 @@ func _chequear_proyectiles() -> void:
 			continue
 		for caja in defensor.hurtboxes():
 			if p.caja().intersects(caja):
-				if p.ataque.proyectil_tipo == "vehiculo" or p.ataque.proyectil_tipo == "fijo":
+				if p.ataque.proyectil_tipo == "vehiculo" or p.ataque.proyectil_tipo == "fijo" or p.ataque.proyectil_sigue:
 					p.ya_pego = true  # la moto sigue de largo; el aire queda soplando
 				else:
 					p.vivo = false
@@ -624,6 +639,8 @@ func _resolver_golpe_interno(atacante: Luchador, defensor: Luchador, a: AttackDa
 			efectos.texto("+%d" % int(atacante.vida - antes), atacante.position + Vector2(0, -atacante.alto() - 40), Color(0.5, 1.0, 0.5), 22, 40)
 	if a.enchufa_frames > 0 and defensor.vida > 0.0 and atacante.ataque_actual:
 		atacante.empezar_enchufe(a.enchufa_frames)
+	if a.agarre_espera > 0 and defensor.vida > 0.0 and atacante.ataque_actual:
+		atacante.empezar_agarre(a)
 	if not es_ulti:
 		atacante.sumar_medidor(a.danio * Luchador.MEDIDOR_POR_PEGAR)
 	hitstop = maxi(hitstop, a.hitstop)
@@ -710,8 +727,15 @@ func _escalar_combo(atacante: Luchador, a: AttackData, n: int) -> AttackData:
 	return b
 
 
-func lanzar_proyectil(l: Luchador, a: AttackData) -> void:
+## Segundo golpe del agarre del Capitán Delphi ("End!").
+func golpe_de_agarre(l: Luchador, a: AttackData) -> void:
+	_resolver_golpe(l, l.rival, a, l.rival.position + Vector2(0, -120), l.mirando)
+
+
+## Devuelve el último proyectil que salió.
+func lanzar_proyectil(l: Luchador, a: AttackData) -> Proyectil:
 	tirada_sig += 1
+	var ultimo: Proyectil = null
 	for i in maxi(1, a.proyectil_cantidad):
 		var p := Proyectil.new()
 		p.tirada = tirada_sig
@@ -739,12 +763,22 @@ func lanzar_proyectil(l: Luchador, a: AttackData) -> void:
 			"fijo":
 				# Queda quieto adelante (el aire del Psico).
 				p.vel = Vector2.ZERO
+			"rueda":
+				# Cae en el medio de los dos; al tocar el piso rueda hacia el rival.
+				p.position = Vector2((l.position.x + l.rival.position.x) / 2.0, -80.0)
+				p.vel = Vector2(0.0, 4.0)
+				p.gravedad = a.proyectil_gravedad
+			"salta":
+				p.position.y = Luchador.SUELO_Y - a.proyectil_radio
+				p.en_piso = true
 		if a.proyectil_vida > 0:
 			p.vida = a.proyectil_vida
 		mundo.add_child(p)
 		proyectiles.append(p)
+		ultimo = p
 	mundo.move_child(efectos, -1)
-	Sonido.tocar("proyectil")
+	Sonido.tocar(a.sonido if a.id.begins_with("mezcla") else "proyectil")
+	return ultimo
 
 
 ## Especial 1 de Adrian: Lore aparece adelante y hace lo suyo sola.
@@ -801,7 +835,7 @@ func cortar_pantalla(y: float, quien: Luchador) -> void:
 	mundo.move_child(efectos, -1)
 	corte_frames = CORTE_DURACION
 	corte.visible = true
-	(corte.material as ShaderMaterial).set_shader_parameter("corte_y", y / 720.0)
+	(corte.material as ShaderMaterial).set_shader_parameter("corte_y", (y + base_mundo.y) / 720.0)
 	Sonido.tocar("rayo")
 	temblar(14, 8.0)
 
@@ -879,10 +913,10 @@ func temblar(frames: int, fuerza: float) -> void:
 func _tick_temblor() -> void:
 	if temblor_frames > 0:
 		temblor_frames -= 1
-		mundo.position = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * temblor_fuerza
+		mundo.position = base_mundo + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * temblor_fuerza
 		if temblor_frames == 0:
 			temblor_fuerza = 0.0
-			mundo.position = Vector2.ZERO
+			mundo.position = base_mundo
 
 
 # ------------------------------------------------------------------ pausa

@@ -5,6 +5,8 @@ extends Node2D
 ##   "arco"     sale con velocidad vertical y cae con gravedad (pollos de Ian)
 ##   "cae"      espera marcando el piso y cae desde arriba (factura de Elias)
 ##   "vehiculo" entra desde el borde de atrás y cruza la pantalla (moto de Ian)
+##   "rueda"    cae en el medio y rueda hacia el rival (bola disco de Delphi)
+##   "salta"    va por el piso y pega un saltito cada tanto (gallina de Delphi)
 
 var dueno: Luchador
 var ataque: AttackData
@@ -24,6 +26,14 @@ var limites := false
 var texto := ""
 ## Número de tirada (los que salieron juntos comparten el número).
 var tirada := 0
+## Ya tocó el piso ("rueda", "salta" y las ventanas de la ulti de Delphi).
+var en_piso := false
+var _rodado := 0.0
+var _frames_piso := 0
+const SALTITO_CADA := 34      # frames caminando entre saltito y saltito
+const SALTITO_FUERZA := 6.5
+const SALTITO_GRAVEDAD := 0.6
+const VENTANA_QUEDA := 22     # frames que la ventana queda en el piso
 
 
 func esperando() -> bool:
@@ -36,6 +46,14 @@ func tick() -> void:
 	if espera > 0:
 		espera -= 1
 		return
+	if ataque.proyectil_tipo == "rueda" or ataque.proyectil_tipo == "salta":
+		_tick_por_el_piso()
+		return
+	if ataque.ventana_texto != "" and en_piso:
+		_frames_piso += 1
+		if _frames_piso >= VENTANA_QUEDA:
+			vivo = false
+		return
 	position += vel
 	vel.y += gravedad
 	if vida > 0:
@@ -47,8 +65,43 @@ func tick() -> void:
 		if position.x < -m.x or position.x > 1280.0 + m.x or position.y < 0.0 or position.y >= Luchador.SUELO_Y - m.y:
 			vivo = false
 	var tipo := ataque.proyectil_tipo
-	if (tipo == "arco" or tipo == "cae") and position.y >= Luchador.SUELO_Y - _tamano().y / 2.0:
+	if ataque.ventana_texto != "":
+		# La ventana se apoya en el piso un momento y desaparece; ahí ya no pega.
+		if position.y >= Luchador.SUELO_Y - _tamano().y / 2.0:
+			position.y = Luchador.SUELO_Y - _tamano().y / 2.0
+			en_piso = true
+			ya_pego = true
+			vel = Vector2.ZERO
+			Sonido.tocar("caida", 0.8)
+			if dueno.pelea:
+				dueno.pelea.temblar(6, 4.0)
+	elif (tipo == "arco" or tipo == "cae") and position.y >= Luchador.SUELO_Y - _tamano().y / 2.0:
 		vivo = false  # tocó el piso
+
+
+## Bola disco y gallina. proyectil_radio = distancia del centro al piso.
+func _tick_por_el_piso() -> void:
+	var piso := Luchador.SUELO_Y - ataque.proyectil_radio
+	if not en_piso:
+		position += vel
+		vel.y += gravedad
+		if position.y >= piso:
+			position.y = piso
+			vel.y = 0.0
+			en_piso = true
+			_frames_piso = 0
+			if ataque.proyectil_tipo == "rueda":
+				dir = 1 if dueno.rival.position.x >= dueno.position.x else -1
+				vel.x = ataque.proyectil_velocidad * dir
+				Sonido.tocar("caida")
+		return
+	position.x += vel.x
+	_rodado += vel.x
+	_frames_piso += 1
+	if ataque.proyectil_tipo == "salta" and _frames_piso >= SALTITO_CADA:
+		en_piso = false
+		vel.y = -SALTITO_FUERZA
+		gravedad = SALTITO_GRAVEDAD
 
 
 func _tamano() -> Vector2:
@@ -83,7 +136,25 @@ func _draw() -> void:
 	if texto != "":
 		_dibujar_cartel()
 		return
+	if ataque.ventana_texto != "":
+		_dibujar_ventana()
+		return
 	var tiras: Array = dueno.datos.sprites.get(ataque.proyectil_sprite, [])
+	if ataque.proyectil_tipo == "rueda" and not tiras.is_empty():
+		var eb := dueno.datos.sprite_escala
+		draw_set_transform(Vector2.ZERO, _rodado / ataque.proyectil_radio, Vector2(eb, eb))
+		draw_texture(tiras[0], -dueno.datos.sprite_centro_proyectil)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
+	if ataque.proyectil_tipo == "salta" and not en_piso:
+		var salto: Array = dueno.datos.sprites.get(ataque.proyectil_sprite + "_salto", [])
+		if salto.size() >= 4:
+			var es := dueno.datos.sprite_escala
+			var i_s := 1 if vel.y < -3.0 else (2 if vel.y < 3.0 else 3)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2(es * dir, es))
+			draw_texture(salto[i_s], -dueno.datos.sprite_centro_proyectil)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			return
 	if not tiras.is_empty():
 		var tex := tiras[int(frame / 5.0) % tiras.size()] as Texture2D
 		var e := dueno.datos.sprite_escala
@@ -100,6 +171,41 @@ func _draw() -> void:
 	draw_circle(Vector2.ZERO, r + 6.0 + pulso, Color(c, 0.35))
 	draw_circle(Vector2.ZERO, r, c.lightened(0.3))
 	draw_circle(Vector2.ZERO, r * 0.5, Color.WHITE)
+
+
+## Ventana de error de la ulti del Capitán Delphi.
+func _dibujar_ventana() -> void:
+	var t := _tamano()
+	var k := t.y / 110.0  # la última es más grande
+	var alfa := 1.0
+	if en_piso:
+		alfa = clampf(float(VENTANA_QUEDA - _frames_piso) / 10.0, 0.0, 1.0)
+	var r := Rect2(-t / 2.0, t)
+	var fuente := ThemeDB.fallback_font
+	draw_rect(Rect2(r.position + Vector2(6, 6), r.size), Color(0, 0, 0, 0.35 * alfa))
+	draw_rect(r, Color(0.83, 0.82, 0.78, alfa))
+	draw_rect(Rect2(r.position, Vector2(t.x, 3)), Color(1, 1, 1, alfa))
+	draw_rect(Rect2(r.position, Vector2(3, t.y)), Color(1, 1, 1, alfa))
+	draw_rect(r, Color(0.1, 0.1, 0.12, alfa), false, 2.0)
+	# barra de título con la X
+	var alto_barra := 22.0 * k
+	draw_rect(Rect2(r.position + Vector2(4, 4), Vector2(t.x - 8, alto_barra)), Color(0.05, 0.15, 0.55, alfa))
+	var lado := alto_barra - 6.0
+	var cx := Rect2(Vector2(r.end.x - 8 - lado, r.position.y + 7), Vector2(lado, lado))
+	draw_rect(cx, Color(0.83, 0.82, 0.78, alfa))
+	draw_line(cx.position + Vector2(4, 4), cx.end - Vector2(4, 4), Color(0, 0, 0, alfa), 2.0)
+	draw_line(Vector2(cx.end.x - 4, cx.position.y + 4), Vector2(cx.position.x + 4, cx.end.y - 4), Color(0, 0, 0, alfa), 2.0)
+	# círculo rojo con la X blanca
+	var c := Vector2(r.position.x + 32.0 * k, r.position.y + alto_barra + (t.y - alto_barra) * 0.5)
+	var rc := 17.0 * k
+	draw_circle(c, rc, Color(0.85, 0.1, 0.1, alfa))
+	var q := rc * 0.45
+	draw_line(c + Vector2(-q, -q), c + Vector2(q, q), Color(1, 1, 1, alfa), 4.0 * k)
+	draw_line(c + Vector2(q, -q), c + Vector2(-q, q), Color(1, 1, 1, alfa), 4.0 * k)
+	# texto
+	var tam := int(19.0 * k)
+	var x0 := c.x + rc + 10.0 * k
+	draw_string(fuente, Vector2(x0, c.y + tam * 0.35), ataque.ventana_texto, HORIZONTAL_ALIGNMENT_CENTER, r.end.x - x0 - 8.0, tam, Color(0.05, 0.05, 0.05, alfa))
 
 
 ## Cartel de la ulti de Adrian ("Sincro", "Actualizador", "SQL").

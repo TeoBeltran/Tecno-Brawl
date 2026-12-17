@@ -53,7 +53,7 @@ const EQUIPO := [
 ## Fila 2, después del Aleatorio: personajes futuros (bloqueados, con ícono de color).
 const FUTUROS := [
 	"Puff", "Bombardilo", "Linyera", "Wolverine", "Ojos Locos",
-	"Falso Viernes", "Mr. Increíble", "Capitán Delphi", "adrian",
+	"Falso Viernes", "Mr. Increíble", "delphi", "adrian",
 ]
 ## Nombre que se muestra en los que todavía no son jugables.
 const NOMBRE_BLOQUEADO := "Próximamente"
@@ -146,6 +146,8 @@ func _armar_slots() -> void:
 			s.libre = true
 			if e.id == "franco" and not online:
 				s.skins = [s.datos, PersonajeFranco.crear(1)]  # Franco y FrancoB
+			if e.id == "elias" and not online:
+				s.skins = [s.datos, PersonajeElias.crear(1)]  # Elias y EliasB
 		if s.icono == null:
 			n_relleno += 1
 			s.icono = _relleno(n_relleno)
@@ -169,6 +171,13 @@ func _armar_slots() -> void:
 					"nombre": "???", "icono": _relleno(n_relleno),
 					"stats": [], "datos": null, "libre": false,
 				})
+			continue
+		if nombre == "delphi":
+			var ic_d := _icono("delphi")
+			slots.append({
+				"nombre": "Capitán Delphi", "icono": ic_d if ic_d else _relleno(n_relleno),
+				"stats": [], "datos": PersonajeDelphi.crear(), "libre": true,
+			})
 			continue
 		slots.append({
 			"nombre": NOMBRE_BLOQUEADO, "icono": _relleno(n_relleno),
@@ -252,7 +261,7 @@ func _actualizar_previews() -> void:
 	var d: CharacterData = _datos(cursor, skin_p1)
 	preview_p1.datos = d if (d and s.libre) else datos_silueta
 	if s.get("aleatorio", false):
-		preview_p1.datos = slots[_jugables()[0]].datos  # después gira (ver _process)
+		preview_p1.datos = slots[_jugables()[0]].datos  # después gira (ver _physics_process)
 	preview_p1.frame_estado = 0
 	var sb := slots[cursor_bot]
 	var db: CharacterData = _datos(cursor_bot, skin_bot)
@@ -264,7 +273,9 @@ func _actualizar_previews() -> void:
 
 # ------------------------------------------------------------------ loop
 
-func _process(_delta: float) -> void:
+# Va en _physics_process (siempre 60 por segundo): con _process las animaciones
+# dependen de los FPS y en un monitor rápido o sin V-Sync van aceleradas.
+func _physics_process(_delta: float) -> void:
 	frames += 1
 	if aviso_frames > 0:
 		aviso_frames -= 1
@@ -288,7 +299,7 @@ func _process(_delta: float) -> void:
 	if confirmado:
 		frames_confirmado += 1
 		if frames_confirmado >= 70:
-			set_process(false)
+			set_physics_process(false)
 			elegido.emit(_datos(elegido_idx, elegido_skin), _datos(bot_idx, bot_skin))
 		return
 	# Unos frames de gracia para que la tecla que abrió esta pantalla no elija sola.
@@ -329,7 +340,7 @@ func _leer_input() -> void:
 			aviso_frames = 0
 			_actualizar_previews()
 			return
-		set_process(false)
+		set_physics_process(false)
 		volver.emit()
 		return
 
@@ -439,7 +450,7 @@ func _leer_input_online() -> void:
 			_actualizar_preview(lado)
 			Red.enviar_eleccion(-1)
 			return
-		set_process(false)
+		set_physics_process(false)
 		volver.emit()
 		return
 	if listos[yo]:

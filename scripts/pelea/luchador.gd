@@ -77,6 +77,23 @@ var golpes_recientes: Array[int] = []
 ## Corte Pendrive: frames que le quedan enchufado al rival (y el total, para la barrita).
 var enchufe_frames := 0
 var enchufe_total := 0
+## Agarre en dos tiempos (Capitán Delphi): frames que le quedan reteniendo al
+## rival, si el rival ya gastó su intento de escaparse y si ya terminó.
+var agarre_frames := 0
+var agarre_intento := false
+var agarre_hecho := false
+## Especial de música: qué falta (1 = bola, 2 = que la bola caiga, 3 = gallina),
+## frames desde el paso anterior y la bola que está cayendo.
+var mezcla_paso := 0
+var mezcla_t := 0
+var mezcla_bola: Proyectil = null
+## "Drogado" (gallina): frames que le quedan con izquierda y derecha invertidas.
+var invertido_frames := 0
+## Frames hasta que el contragolpe del bloqueo puede volver a salir.
+var contra_frames := 0
+## Apretó bloqueo recién (no cuenta tenerlo apretado de antes).
+var bloqueo_recien := false
+var _bloqueo_antes := false
 ## Golpes de este ataque que ya tocaron al rival (pegaron o los bloqueó), y
 ## cuántos seguidos le bloquearon (para el bloqueo de las ultis).
 var golpes_dados := 0
@@ -133,6 +150,14 @@ func reiniciar(x: float, mirar: int) -> void:
 	transformado_frames = 0
 	gas_frames = 0
 	frames_bloqueo = 0
+	agarre_frames = 0
+	agarre_hecho = false
+	mezcla_paso = 0
+	mezcla_bola = null
+	invertido_frames = 0
+	contra_frames = 0
+	bloqueo_recien = false
+	_bloqueo_antes = false
 	queue_redraw()
 
 
@@ -158,6 +183,13 @@ func leer_input() -> void:
 		inp = controlador.leer()
 	else:
 		inp = InputFrame.new()
+	if invertido_frames > 0:
+		var izq := inp.izquierda
+		inp.izquierda = inp.derecha
+		inp.derecha = izq
+	if inp.bloqueo and not _bloqueo_antes:
+		bloqueo_recien = true
+	_bloqueo_antes = inp.bloqueo
 	for b in inp.presionados:
 		buffer[b] = 0
 
@@ -188,6 +220,10 @@ func tick() -> void:
 	if gas_frames > 0:
 		_tick_gas()
 	_frames_toque += 1
+	if invertido_frames > 0:
+		invertido_frames -= 1
+	if contra_frames > 0:
+		contra_frames -= 1
 	if lentitud_frames > 0:
 		lentitud_frames -= 1
 		if lentitud_frames == 0:
@@ -425,10 +461,13 @@ func _iniciar_ataque(a: AttackData) -> void:
 	golpes_dados = 0
 	bloqueos_seguidos = 0
 	armadura_restante = a.armadura
+	agarre_frames = 0
+	agarre_hecho = false
+	mezcla_paso = 0
 	if a.ralentiza_al_usar and rival:
 		rival.aplicar_lentitud(a.ralentiza_frames, a.ralentiza_factor)
 	sumar_medidor(a.medidor_al_usar * MEDIDOR_POR_USAR)
-	if a.cooldown > 0:
+	if a.cooldown > 0 and a.mezcla.is_empty():  # el de música arranca al final
 		cooldowns[a.id] = a.cooldown
 	if en_suelo and a.dash_velocidad == 0.0:
 		vel.x = 0.0
@@ -444,7 +483,7 @@ func _iniciar_ataque(a: AttackData) -> void:
 func _sonido_al_lanzar(a: AttackData) -> void:
 	if a.sonido != "":
 		Sonido.tocar(a.sonido)
-	elif a.id == "ulti" or a.es_proyectil:
+	elif a.id == "ulti" or (a.es_proyectil and a.mezcla.is_empty()):
 		return
 	elif a.id.begins_with("especial"):
 		Sonido.tocar("especial")
@@ -472,7 +511,18 @@ func _tick_ataque() -> void:
 		if enchufe_frames == 0:
 			_expulsar()
 		return
+	if agarre_frames > 0:
+		_tick_agarre()
+		return
+	if mezcla_paso > 0:
+		_tick_mezcla()
+		return
 	var f := frame_estado
+	# "¡Por Delphi!": terminó el dash (o pegó) y salen enseguida los lanzazos.
+	if a.encadena != "" and f > f_startup + f_active:
+		vel.x = 0.0
+		_iniciar_ataque(_ataque(a.encadena))
+		return
 	# Con anim_activo (caparazón, moonwalk) se desliza recién cuando arranca el loop.
 	# Los combos encadenados (ulti de Elias) también esperan a terminar la pausa.
 	var desde := f_startup if (a.anim_activo != "" or a.dialogo_al_activar or a.secuencia.size() > 0) else 0
@@ -511,7 +561,12 @@ func _tick_ataque() -> void:
 				golpe_disponible = true
 				Sonido.tocar("golpe_aire")
 	elif f == f_startup + 1:
-		if a.es_proyectil:
+		if not a.mezcla.is_empty():
+			if pelea:
+				pelea.lanzar_proyectil(self, a.mezcla[0])  # el vinilo
+				mezcla_paso = 1
+				mezcla_t = 0
+		elif a.es_proyectil:
 			if pelea:
 				pelea.lanzar_proyectil(self, a)
 		elif a.invoca != "":
@@ -534,6 +589,17 @@ func _tick_ataque() -> void:
 		var iv := maxi(1, a.intervalo_carteles)
 		if k % iv == 0 and k / iv < a.carteles.size():
 			pelea.lanzar_cartel(self, a, k / iv)
+
+	# Ulti del Capitán Delphi: las ventanas de error caen de a una.
+	if a.ventanas.size() > 0 and en_activo() and pelea:
+		var kv := f - f_startup - 1
+		var ivv := maxi(1, a.intervalo_ventanas)
+		if kv % ivv == 0 and kv / ivv < a.ventanas.size():
+			pelea.lanzar_proyectil(self, a.ventanas[kv / ivv])
+
+	# Lanzazos: un silbido por cada uno (el primero suena al arrancar).
+	if a.anim_por_golpe and en_activo() and f > f_startup + 1 and (f - f_startup - 1) % maxi(1, a.intervalo_golpes) == 0:
+		Sonido.tocar("golpe_aire")
 
 	if f > f_startup + f_active:
 		golpe_disponible = false
@@ -704,6 +770,73 @@ func empezar_enchufe(frames: int) -> void:
 	Sonido.tocar("menu_elegir")
 
 
+## "Begin...": lo agarró (lo llama la Pelea). Lo retiene agarre_espera frames.
+func empezar_agarre(a: AttackData) -> void:
+	agarre_frames = a.agarre_espera
+	agarre_intento = false
+	agarre_hecho = false
+	vel.x = 0.0
+	if rival:
+		rival.bloqueo_recien = false
+
+
+func _tick_agarre() -> void:
+	var a := ataque_actual
+	frame_estado -= 1  # el ataque queda congelado mientras lo retiene
+	vel.x = 0.0
+	if rival == null or rival.estado == Estado.KO:
+		agarre_frames = 0
+		return
+	rival.position.x = position.x + mirando * (ancho_empuje() + rival.ancho_empuje()) / 2.0
+	rival.vel = Vector2.ZERO
+	rival.stun = rival.frame_estado + 6
+	agarre_frames -= 1
+	if rival.bloqueo_recien and not agarre_intento:
+		agarre_intento = true  # un solo intento: si se apuró, lo perdió
+		if agarre_frames < a.agarre_ventana:
+			_soltar_agarre()
+			rival.stun = 0  # queda libre ya
+			Sonido.tocar("bloqueo")
+			aplicar_lentitud(a.agarre_lento, 0.5)
+			return
+	if agarre_frames == 0:
+		if pelea:
+			pelea.efectos.dialogo(self, String(a.sub_ataque.dialogos[0]), 80)
+			pelea.golpe_de_agarre(self, a.sub_ataque)
+		_soltar_agarre()
+
+
+func _soltar_agarre() -> void:
+	agarre_frames = 0
+	agarre_hecho = true
+	frame_estado = f_startup + f_active  # pasa a la recuperación
+
+
+## "¡Escuchá este temón!": ya salió el vinilo; faltan la bola y la gallina.
+func _tick_mezcla() -> void:
+	var a := ataque_actual
+	frame_estado -= 1  # queda en el lugar hasta que sale la gallina
+	vel.x = 0.0
+	mezcla_t += 1
+	match mezcla_paso:
+		1:
+			if mezcla_t >= a.mezcla_espera_1:
+				mezcla_bola = pelea.lanzar_proyectil(self, a.mezcla[1])
+				mezcla_paso = 2
+				mezcla_t = 0
+		2:
+			if not is_instance_valid(mezcla_bola) or mezcla_bola.en_piso:
+				mezcla_bola = null
+				mezcla_paso = 3
+				mezcla_t = 0
+		3:
+			if mezcla_t >= a.mezcla_espera_2:
+				pelea.lanzar_proyectil(self, a.mezcla[2])
+				mezcla_paso = 0
+				cooldowns[a.id] = a.cooldown
+				frame_estado = f_startup + f_active  # pasa a la recuperación
+
+
 ## Fin del enchufe: lo expulsa para adelante y le roba barra de ulti.
 func _expulsar() -> void:
 	var a := ataque_actual
@@ -763,8 +896,10 @@ func dano_real(x: float) -> float:
 
 
 ## Armadura: si está en un ataque con armadura, recibe el daño sin frenarse.
+## Ninguna ulti se puede cortar (vale para todos los personajes): mientras la hace
+## recibe el daño pero sigue. Solo se corta si ese golpe lo deja sin vida.
 func aguantar_golpe(a: AttackData) -> bool:
-	if estado == Estado.ATACANDO and ataque_actual and ataque_actual.no_cancelable and vida - dano_real(a.danio) > 0.0:
+	if estado == Estado.ATACANDO and ataque_actual and (ataque_actual.id == "ulti" or ataque_actual.no_cancelable) and vida - dano_real(a.danio) > 0.0:
 		vida -= dano_real(a.danio)
 		sumar_medidor(a.danio * MEDIDOR_POR_RECIBIR)
 		flash = 6
@@ -782,6 +917,11 @@ func recibir_golpe(a: AttackData, dir: int) -> void:
 	vida = maxf(0.0, vida - dano_real(a.danio))
 	sumar_medidor(a.danio * MEDIDOR_POR_RECIBIR)
 	flash = 8
+	# Le cortaron el especial de música: no sale lo que faltaba y empieza a recargar.
+	if estado == Estado.ATACANDO and ataque_actual and not ataque_actual.mezcla.is_empty() and cooldowns.get(ataque_actual.id, 0) <= 0:
+		cooldowns[ataque_actual.id] = ataque_actual.cooldown
+	mezcla_paso = 0
+	agarre_frames = 0
 	ataque_actual = null
 	golpe_disponible = false
 	boton_carga = ""
@@ -797,6 +937,8 @@ func recibir_golpe(a: AttackData, dir: int) -> void:
 	vel.x = dir * a.empuje
 	if a.ralentiza_frames > 0 and not a.ralentiza_al_usar:
 		aplicar_lentitud(a.ralentiza_frames, a.ralentiza_factor)
+	if a.invierte_frames > 0:
+		invertido_frames = a.invierte_frames
 	if a.lanza > 0.0:
 		vel.y = -a.lanza
 		en_suelo = false
@@ -825,7 +967,9 @@ func recibir_bloqueo(a: AttackData, dir: int) -> void:
 			pelea.efectos.texto("+%d" % int(vida - antes), position + Vector2(0, -alto() - 40), Color(0.5, 1.0, 0.5), 24, 45)
 	sumar_medidor(a.danio * MEDIDOR_POR_BLOQUEAR)
 	if datos.contra_al_bloquear > 0.0 or datos.empuja_al_bloquear:
-		_contra_al_bloquear()
+		if contra_frames <= 0 and not (datos.contra_solo_cuerpo and (a.es_proyectil or a.invoca != "")):
+			contra_frames = datos.contra_cada
+			_contra_al_bloquear()
 	stun = a.blockstun
 	vel.x = dir * a.empuje * 0.7
 	_cambiar(Estado.BLOCKSTUN, true)
@@ -839,10 +983,13 @@ func _contra_al_bloquear() -> void:
 	c.id = "contra"
 	c.danio = datos.contra_al_bloquear
 	c.hitstun = 14
-	c.empuje = 16.0
+	c.empuje = datos.contra_empuje
 	var lejos := 1 if rival.position.x >= position.x else -1
 	if pelea:
-		pelea.efectos.texto("¡CONTRA!", rival.position + Vector2(0, -rival.alto() - 30), Color(1.0, 0.6, 0.2), 26, 40)
+		if datos.contra_dialogo != "":
+			pelea.efectos.dialogo(self, datos.contra_dialogo, 80)
+		else:
+			pelea.efectos.texto("¡CONTRA!", rival.position + Vector2(0, -rival.alto() - 30), Color(1.0, 0.6, 0.2), 26, 40)
 		if c.danio > 0.0:
 			pelea.efectos.texto("-%d" % int(rival.dano_real(c.danio)), rival.position + Vector2(0, -200), Color.WHITE, 22, 45)
 	if not rival.aguantar_golpe(c):
@@ -1131,6 +1278,8 @@ func _dibujar_sprite() -> void:
 				idx = 1
 	if lentitud_frames > 0:
 		tinte = Color(0.75, 0.6, 1.0)
+	if invertido_frames > 0:  # drogado: cambia de color todo el tiempo
+		tinte = Color.from_hsv(fmod(invertido_frames * 0.03, 1.0), 0.5, 1.0)
 	if flash > 0 and flash % 2 == 0:
 		tinte = Color(1.0, 0.45, 0.45)
 	var tex := _frame(anim, idx)
@@ -1161,6 +1310,30 @@ func _frame_ataque(anim: String) -> int:
 	var f := frame_estado
 	var fin_activo := f_startup + f_active
 	var a := ataque_actual
+	# Agarre de Delphi: 1 = lo tiene, 2 = levanta el escudo (ahí se puede escapar),
+	# 3 = lo empuja.
+	if a.agarre_espera > 0:
+		if agarre_frames > 0:
+			return 2 if agarre_frames <= a.agarre_ventana else 1
+		if agarre_hecho:
+			return 3
+		return 0 if f <= fin_activo else 1
+	# Música de Delphi: 0 = tira el vinilo, 1 = señala arriba, 2 = suelta la gallina.
+	if not a.mezcla.is_empty():
+		if f <= f_startup:
+			return 3
+		if mezcla_paso == 1 and mezcla_t < a.mezcla_espera_1 - 12:
+			return 0
+		if mezcla_paso == 1 or mezcla_paso == 2 or (mezcla_paso == 3 and mezcla_t < a.mezcla_espera_2 - 7):
+			return 1
+		return 2 if f - fin_activo < f_recovery * 0.6 else 3
+	# Lanzazos encadenados: el brazo va y vuelve en cada uno.
+	if a.anim_por_golpe:
+		if f <= f_startup:
+			return 0
+		if f > fin_activo:
+			return 3
+		return 2 if (f - f_startup - 1) % maxi(1, a.intervalo_golpes) < a.intervalo_golpes * 0.6 else 0
 	# Rayo (ulti de Franco): 0-1 cargando, 2-3 disparando, después vuelve a 0.
 	if a.es_rayo:
 		if f <= f_startup:

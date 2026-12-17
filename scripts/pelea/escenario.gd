@@ -1,8 +1,49 @@
 class_name Escenario
 extends Node2D
-## Fondo provisorio dibujado por código.
+## Fondo de la pelea: una imagen de background/ que ocupa toda la pantalla.
+##
+## El piso es invisible: los personajes siempre pisan la misma línea
+## (Luchador.SUELO_Y) y acá se dice a qué altura de la pantalla cae en cada fondo.
+## Para sumar un fondo: copiar la imagen (16:9) a background/ y agregar una línea.
+##   archivo: la imagen.
+##   suelo: altura de la pantalla (0 = arriba, 720 = abajo) donde apoyan los pies.
+const FONDOS := [
+	{"archivo": "res://background/back1.jpeg", "suelo": 634.0},
+]
+## La imagen se dibuja apenas más grande que la pantalla, para que no se vean los
+## bordes cuando tiembla.
+const MARGEN := Vector2(24.0, 13.5)
+
+## Índice en FONDOS (-1 = ninguno: se usa el dibujado por código).
+var fondo := -1
+var _tex: Texture2D
+
+
+func _init(i := -1) -> void:
+	if i < 0 or i >= FONDOS.size() or not ResourceLoader.exists(FONDOS[i].archivo):
+		return
+	fondo = i
+	_tex = load(FONDOS[i].archivo) as Texture2D
+
+
+static func al_azar() -> int:
+	return randi() % FONDOS.size()
+
+
+## Cuánto hay que bajar el mundo para que los pies caigan en el piso del fondo.
+func corrimiento() -> float:
+	return float(FONDOS[fondo].suelo) - Luchador.SUELO_Y if fondo >= 0 else 0.0
+
 
 func _draw() -> void:
+	if _tex:
+		# El mundo está corrido; la imagen no, queda fija en la pantalla.
+		draw_texture_rect(_tex, Rect2(-MARGEN - Vector2(0, corrimiento()), Vector2(1280, 720) + MARGEN * 2.0), false)
+		return
+	_dibujar_provisorio()
+
+
+func _dibujar_provisorio() -> void:
 	var suelo := Luchador.SUELO_Y
 	# cielo en franjas
 	var franjas := 12

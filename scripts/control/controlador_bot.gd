@@ -30,6 +30,7 @@ const NOMBRES: Array[String] = ["Fácil", "Intermedio", "Difícil", "Jefe"]
 ## salto: chance de acercarse saltando.
 ## error: chance de pegar al aire, sin estar a distancia.
 ## carga / agarre: peso de los golpes cargados y del agarre entre los golpes.
+## escape: chance de zafar del agarre del Capitán Delphi.
 ## esquivar: chance de saltar la moto de Ian (no se bloquea).
 const NIVELES := [
 	{  # FÁCIL: lento, ataca poco, casi no bloquea, se equivoca seguido.
@@ -37,14 +38,14 @@ const NIVELES := [
 		"agresividad": 0.40, "bloqueo": 0.12, "bloqueo_bajo": 0.25,
 		"castigo": 0.08, "antiaereo": 0.05, "combo": 0.0,
 		"especial": 0.12, "ulti": 0.25, "salto": 0.06, "error": 0.25,
-		"carga": 0.04, "agarre": 0.05, "esquivar": 0.10,
+		"carga": 0.04, "agarre": 0.05, "esquivar": 0.10, "escape": 0.10,
 	},
 	{  # INTERMEDIO
 		"reaccion": 17, "pensar_min": 16, "pensar_max": 40,
 		"agresividad": 0.55, "bloqueo": 0.35, "bloqueo_bajo": 0.50,
 		"castigo": 0.30, "antiaereo": 0.25, "combo": 0.25,
 		"especial": 0.25, "ulti": 0.55, "salto": 0.10, "error": 0.12,
-		"carga": 0.08, "agarre": 0.10, "esquivar": 0.35,
+		"carga": 0.08, "agarre": 0.10, "esquivar": 0.35, "escape": 0.25,
 	},
 	{  # DIFÍCIL: el máximo, pero ganable. Reacciona como una persona atenta
 		# (no perfecto), bloquea a veces y deja huecos entre ataques.
@@ -52,7 +53,7 @@ const NIVELES := [
 		"agresividad": 0.62, "bloqueo": 0.45, "bloqueo_bajo": 0.65,
 		"castigo": 0.40, "antiaereo": 0.35, "combo": 0.35,
 		"especial": 0.32, "ulti": 0.75, "salto": 0.12, "error": 0.08,
-		"carga": 0.10, "agarre": 0.12, "esquivar": 0.50,
+		"carga": 0.10, "agarre": 0.12, "esquivar": 0.50, "escape": 0.40,
 	},
 	{  # JEFE (último piso de la torre): un poquito más que Difícil, sin pasarse.
 		# Además la torre le da más vida (ver Torre.PISOS).
@@ -60,7 +61,7 @@ const NIVELES := [
 		"agresividad": 0.66, "bloqueo": 0.50, "bloqueo_bajo": 0.70,
 		"castigo": 0.45, "antiaereo": 0.40, "combo": 0.40,
 		"especial": 0.36, "ulti": 0.85, "salto": 0.12, "error": 0.06,
-		"carga": 0.12, "agarre": 0.14, "esquivar": 0.60,
+		"carga": 0.12, "agarre": 0.14, "esquivar": 0.60, "escape": 0.45,
 	},
 ]
 
@@ -84,6 +85,8 @@ var _adivina_bajo := false
 var _proyectiles := {}  # id del proyectil -> {frame, bloquea, esquiva}
 # Oportunidades: una sola tirada por cada hueco del rival.
 var _castigo_tirado := false
+## Cuántos frames antes del "End!" se va a escapar (-1 = sin tirar, 0 = no se escapa).
+var _frame_escape := -1
 var _antiaereo_tirado := false
 
 
@@ -110,9 +113,12 @@ func leer() -> InputFrame:
 	_frame += 1
 	_registrar()
 	var r := _visto()
+	if yo.rival.agarre_frames <= 0:
+		_frame_escape = -1
 
 	# Golpeado o caído: se olvida del plan y piensa de nuevo enseguida.
 	if yo.estado in [Luchador.Estado.HITSTUN, Luchador.Estado.KO]:
+		_escapar_agarre(f)
 		_poner([])
 		_pensar = mini(_pensar, rng.randi_range(4, p.pensar_min))
 		return f
@@ -129,6 +135,18 @@ func leer() -> InputFrame:
 	if not _plan.is_empty():
 		_ejecutar(f)
 	return f
+
+
+## Agarre del Capitán Delphi: un dado por agarre para ver si se escapa; si le
+## sale, aprieta bloqueo adentro de la ventana.
+func _escapar_agarre(f: InputFrame) -> void:
+	var quedan := yo.rival.agarre_frames
+	if quedan <= 0:
+		return
+	if _frame_escape == -1:
+		var ventana := yo.rival.ataque_actual.agarre_ventana
+		_frame_escape = rng.randi_range(3, ventana - 2) if rng.randf() < p.escape else 0
+	f.bloqueo = _frame_escape > 0 and quedan == _frame_escape
 
 
 ## Guarda cómo está el rival ahora; el bot decide con lo de hace "reaccion" frames.

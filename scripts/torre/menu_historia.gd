@@ -31,7 +31,7 @@ func _ready() -> void:
 		cursor = 0
 
 
-func _process(_delta: float) -> void:
+func _physics_process(_delta: float) -> void:
 	frames += 1
 	if aviso_frames > 0:
 		aviso_frames -= 1
@@ -58,14 +58,14 @@ func _leer_input() -> void:
 		Sonido.tocar("menu_mover")
 	if Input.is_action_just_pressed("pausa"):
 		Sonido.tocar("menu_volver")
-		set_process(false)
+		set_physics_process(false)
 		volver.emit()
 		return
 	if _apreto("p1_pina", "ui_accept"):
 		if Torre.desbloqueado(cursor):
 			Sonido.tocar("menu_elegir")
 			ultimo_cursor = cursor
-			set_process(false)
+			set_physics_process(false)
 			elegido.emit(cursor)
 		else:
 			Sonido.tocar("menu_error")
