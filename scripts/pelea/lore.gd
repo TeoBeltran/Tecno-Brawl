@@ -64,6 +64,8 @@ func _pegar_dash() -> void:
 		if hb.intersects(caja):
 			ya_pego = true
 			dueno.pelea._resolver_golpe(dueno, defensor, ataque, hb.intersection(caja).get_center(), dir)
+			# Lo levantó: pasa directo a tirar los sobres, que le entran en el aire.
+			t = TIRA - 1
 			return
 
 

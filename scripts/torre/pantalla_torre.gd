@@ -53,12 +53,12 @@ func _ready() -> void:
 	Sonido.musica("menu")
 	for p: Dictionary in Torre.pisos():
 		iconos.append(Torre.icono(p.id))
-		nombres.append(Torre.crear_personaje(p.id).nombre.to_upper())
+		nombres.append(Torre.crear_personaje(p.id, int(p.get("skin", 0))).nombre.to_upper())
 	icono_jugador = Torre.icono(_id_jugador())
 
 	preview_jugador = _crear_preview(jugador, 1, X_JUGADOR)
 	var i_rival := mini(piso, Torre.cantidad() - 1)
-	preview_rival = _crear_preview(Torre.crear_personaje(Torre.piso(i_rival).id), 2, X_RIVAL)
+	preview_rival = _crear_preview(Torre.crear_rival(i_rival), 2, X_RIVAL)
 
 	estado = estado_inicial
 	marcador_y = _centro_piso(piso)
@@ -274,7 +274,7 @@ func _dibujar_fondo() -> void:
 
 ## ¿Este piso todavía no se puede ver? (los de arriba, y el nuevo mientras subís)
 func _oculto(i: int) -> bool:
-	if estado == "completada":
+	if estado == "completada" or Debug.ACTIVO:
 		return false
 	return i > piso or (i == piso and estado == "subio")
 
@@ -307,7 +307,14 @@ func _dibujar_piso(i: int) -> void:
 	if p.has("por"):
 		nombre_piso += "  (por %s)" % String(p.por).to_upper()
 	_texto_alineado(nombre_piso, Vector2(x_texto, y_texto), 260, HORIZONTAL_ALIGNMENT_LEFT, 26 if not p.has("por") else 20, Color.WHITE, 5)
-	# La dificultad es interna: no se muestra en ningún lado.
+	# La dificultad es interna: solo se ve en modo debug.
+	if Debug.ACTIVO:
+		var dif: String = ["FÁCIL", "INTERMEDIO", "DIFÍCIL", "JEFE"][clampi(int(p.nivel), 0, 3)]
+		if p.has("vida"):
+			dif += " · vida x%.2f" % float(p.vida)
+		if int(p.get("skin", 0)) > 0:
+			dif += " · skin %d" % (int(p.skin) + 1)
+		_texto_alineado("[DEBUG] " + dif, Vector2(r.end.x - 308, r.position.y + 14), 300, HORIZONTAL_ALIGNMENT_RIGHT, 12, Color(0.5, 1.0, 1.0), 3)
 	var etiqueta := "✓ GANADO" if ganado else ("¡A PELEAR!" if actual else "")
 	var col_et := Color(0.45, 0.95, 0.5) if ganado else COLOR_CURSOR
 	_texto_alineado(etiqueta, Vector2(r.end.x - 170, y_texto - 2), 160, HORIZONTAL_ALIGNMENT_RIGHT, 18, col_et, 4)

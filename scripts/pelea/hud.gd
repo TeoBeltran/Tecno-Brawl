@@ -88,7 +88,7 @@ func _dibujar_jugador(i: int) -> void:
 	var parpadeo := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.012)
 	var col_med := Color(0.3, 0.9, 1.0) if not lleno else Color(1.0, 0.85, 0.2, parpadeo)
 	draw_rect(_relleno(xm, med, izq, y_med, 18, ancho_med), col_med)
-	var texto_med := "¡ULTI LISTA!" if lleno else "ULTI"
+	var texto_med := "¡ULTI LISTA! (E)" if lleno else "ULTI (E)"
 	var x_tm := xm if izq else xm + ancho_med - 300.0
 	_texto_alineado(texto_med, Vector2(x_tm, y_med - 8), 300, alin, 18, col_med if lleno else Color(0.7, 0.9, 1.0))
 
@@ -105,7 +105,7 @@ func _dibujar_jugador(i: int) -> void:
 			draw_rect(Rect2(bx, y_med - 22 + 40 * (1.0 - f), 44, 40 * f), Color(0.4, 0.4, 0.5, 0.8))
 		var listo := restante <= 0
 		draw_rect(caja, Color(0.3, 0.9, 1.0) if listo else Color(0.4, 0.4, 0.5), false, 2.0)
-		_texto("E%d" % (k + 1), bx + 22, y_med + 6, 18, Color.WHITE if listo else Color(0.6, 0.6, 0.7), 3)
+		_texto(["Q", "W"][k], bx + 22, y_med + 6, 18, Color.WHITE if listo else Color(0.6, 0.6, 0.7), 3)
 
 
 func _relleno(x0: float, pct: float, izq: bool, y: float, alto: float, ancho := ANCHO_BARRA) -> Rect2:

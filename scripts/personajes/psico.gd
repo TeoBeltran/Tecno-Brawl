@@ -21,11 +21,13 @@ const ANIMACIONES := [
 static func crear() -> CharacterData:
 	var d := CharacterData.new()
 	d.nombre = "El Psico"
-	d.vida_maxima = 1000.0
-	d.velocidad_movimiento = 0.8
-	d.velocidad_ataque = 0.8
+	d.vida_maxima = 1400.0
+	d.velocidad_movimiento = 1.2
+	d.velocidad_ataque = 1.0
 	d.fuerza_salto = 16.0
 	d.saltos_extra = 0
+	d.multiplicador_danio = 1.1  # +10% de daño en todo
+	d.dash_doble_toque = 11.0  # mini dash tocando dos veces ← o →
 	d.escala_hurtbox = Vector2(1.05, 1.24)  # el más alto
 	d.color_p1 = Color(0.12, 0.13, 0.2)   # saco azul oscuro
 	d.color_p2 = Color(0.7, 0.1, 0.12)    # pantalón rojo
@@ -38,10 +40,10 @@ static func crear() -> CharacterData:
 	# --- 1 a 5
 	_agregar(d, {
 		"id": "pina", "nombre": "Piña", "pose": "pina",
-		"danio": 70.0, "nivel": AttackData.Nivel.ALTO,
+		"danio": 82.0, "nivel": AttackData.Nivel.ALTO,
 		"startup": 5, "active": 3, "recovery": 11,
 		"hitstun": 17, "blockstun": 10, "hitstop": 6,
-		"hitbox": Rect2(60, -178, 42, 26), "empuje": 6.0,
+		"hitbox": Rect2(60, -178, 68, 26), "empuje": 6.0,
 	})
 	_agregar(d, {
 		"id": "pina_cargada", "nombre": "Piña cargada", "pose": "pina",
@@ -52,10 +54,10 @@ static func crear() -> CharacterData:
 	})
 	_agregar(d, {
 		"id": "patada", "nombre": "Patada", "pose": "patada",
-		"danio": 95.0, "nivel": AttackData.Nivel.MEDIO,
+		"danio": 112.0, "nivel": AttackData.Nivel.MEDIO,
 		"startup": 6, "active": 4, "recovery": 13,
 		"hitstun": 19, "blockstun": 12, "hitstop": 7,
-		"hitbox": Rect2(55, -132, 55, 34), "empuje": 8.0,
+		"hitbox": Rect2(55, -132, 85.8, 34), "empuje": 8.0,
 	})
 	_agregar(d, {
 		"id": "patada_cargada", "nombre": "Patada cargada", "pose": "patada",
@@ -89,18 +91,19 @@ static func crear() -> CharacterData:
 	# --- 6 a 9
 	_agregar(d, {
 		"id": "agarre", "nombre": "Agarre", "pose": "agarre",
+		"dialogos": ["Gordiii"],
 		"danio": 110.0, "es_agarre": true,
 		"startup": 6, "active": 4, "recovery": 22,
 		"hitstun": 32, "hitstop": 10,
 		"hitbox": Rect2(30, -178, 62, 50), "empuje": 14.0, "lanza": 8.0, "temblor": true,
 	})
 	# Gas: primero sale la nube y después la frase. La nube lo sigue 10 s y
-	# saca 10 por cada segundo que el rival está adentro. La recarga de 6 s
+	# saca 20 por cada segundo que el rival está adentro. La recarga de 6 s
 	# arranca cuando se termina el gas (10 s + 6 s desde que lo tira).
 	_agregar(d, {
 		"id": "especial_1", "nombre": "Gas", "pose": "lanzar", "anim": "gas_pose",
 		"dialogos": ["¿Quién se cagó? Yo no fui"], "dialogo_al_activar": true,
-		"danio": 10.0, "gas_frames": 600, "gas_danio": 10.0,
+		"danio": 20.0, "gas_frames": 600, "gas_danio": 20.0,
 		"startup": 14, "active": 2, "recovery": 14,
 		"hitbox": Rect2(-133, -230, 266, 230),
 		"cooldown": 960, "medidor_al_usar": 3.0,
@@ -109,19 +112,23 @@ static func crear() -> CharacterData:
 	_agregar(d, {
 		"id": "especial_2", "nombre": "Modo Frío", "pose": "lanzar", "anim": "frio",
 		"dialogos": ["Lo pongo en 16°"],
-		"danio": 105.0, "chip": 0.15, "nivel": AttackData.Nivel.MEDIO,
+		"danio": 122.0, "chip": 0.15, "nivel": AttackData.Nivel.MEDIO,
 		"startup": 16, "active": 2, "recovery": 20,
 		"hitstun": 22, "blockstun": 12, "hitstop": 8,
 		"empuje": 26.0, "lanza": 4.0, "temblor": true,
 		"es_proyectil": true, "proyectil_tipo": "fijo", "proyectil_sprite": "aire",
-		"proyectil_origen": Vector2(150, -140), "proyectil_tamano": Vector2(220, 150),
-		"proyectil_vida": 40, "proyectil_alcance": 260.0,
+		# El aire se dibuja de 120 a 387 px adelante; el viento empuja desde 43
+		# hasta 387 (la caja va corrida hacia él con proyectil_caja_offset).
+		"proyectil_origen": Vector2(253, -140), "proyectil_tamano": Vector2(344, 150),
+		"proyectil_caja_offset": Vector2(-38, 0),
+		"proyectil_vida": 40, "proyectil_alcance": 387.0,
 		"cooldown": 240, "medidor_al_usar": 3.0,
 	})
 	# Ulti: aparecen 3 aires arriba del rival, que queda lento (-33%) y a los
 	# 2,5 s caen. Entre los 3 pegan una sola vez.
 	_agregar(d, {
 		"id": "ulti", "nombre": "Aires", "pose": "ulti", "anim": "ulti",
+		"dialogos": ["Sí, tengo más aires"],
 		"danio": 250.0, "nivel": AttackData.Nivel.ALTO,
 		"startup": 16, "active": 2, "recovery": 20,
 		"hitstun": 36, "blockstun": 18, "hitstop": 14,

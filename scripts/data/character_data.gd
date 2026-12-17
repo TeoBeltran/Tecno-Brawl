@@ -23,6 +23,20 @@ var carga_ulti := 1.0
 var escala_anim := {}
 ## Mini dash al tocar dos veces rápido ← o → (0 = no tiene): velocidad por frame.
 var dash_doble_toque := 0.0
+## Vida que recupera cada vez que bloquea un golpe (Gonza 50, Elias 25, Doris 100).
+var cura_al_bloquear := 0.0
+## Daño que le hace al rival cada vez que le bloquea un golpe; además lo empuja
+## lejos (Ian y Tizi: 50).
+var contra_al_bloquear := 0.0
+## Multiplica todo el daño que hace (golpes, especiales, ulti, gas, Lore...).
+## Psico, Franco, Doris y Gonza: 1.1 (+10%).
+var multiplicador_danio := 1.0
+## Al bloquear empuja lejos al rival (y le corta el ataque), aunque no le haga daño (Ian).
+var empuja_al_bloquear := false
+## Frames que el rival queda lento (moverse y pegar) cuando le bloquea un golpe (Tizi).
+var lento_al_bloquear := 0
+## Transformado (Tizi en la ulti): se cura esta parte del daño que hace con sus golpes.
+var cura_por_golpe_transformado := 0.0
 
 ## Frase que dice al meter 3 golpes en pocos segundos (vacía = no dice nada).
 @export var dialogo_combo: String = ""
@@ -94,7 +108,7 @@ func stat_ataque() -> float:
 			n += 1
 	if n == 0:
 		return 1.0
-	return clampf(total / n / 70.0 * 5.0, 1.0, 10.0)
+	return clampf(total / n * multiplicador_danio / 70.0 * 5.0, 1.0, 10.0)
 
 
 func stat_velocidad() -> float:

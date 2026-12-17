@@ -21,11 +21,13 @@ const ANIMACIONES := [
 static func crear() -> CharacterData:
 	var d := CharacterData.new()
 	d.nombre = "Ian"
-	d.vida_maxima = 600.0
-	d.velocidad_movimiento = 1.4
-	d.velocidad_ataque = 1.6
+	d.vida_maxima = 1000.0
+	d.empuja_al_bloquear = true  # al bloquear empuja al rival (sin daño)
+	d.velocidad_movimiento = 1.6
+	d.velocidad_ataque = 1.8
 	d.fuerza_salto = 16.5
 	d.saltos_extra = 1  # doble salto
+	d.dash_doble_toque = 11.0  # mini dash tocando dos veces ← o →
 	d.dialogo_combo = "¡Soy Ian del Abastecedor!"  # al meter 3 golpes en menos de 2 s
 	d.escala_hurtbox = Vector2(0.9, 1.1)  # flaquito
 	d.color_p1 = Color(0.2, 0.2, 0.22)
@@ -39,7 +41,7 @@ static func crear() -> CharacterData:
 	# --- 1 a 5: livianos y rápidos
 	_agregar(d, {
 		"id": "pina", "nombre": "Teclazo", "pose": "pina",
-		"danio": 40.0, "nivel": AttackData.Nivel.ALTO,
+		"danio": 52.0, "nivel": AttackData.Nivel.ALTO,
 		"startup": 4, "active": 3, "recovery": 8,
 		"hitstun": 17, "blockstun": 10, "hitstop": 5,
 		"hitbox": Rect2(60, -143, 82, 28), "empuje": 5.0,
@@ -53,7 +55,7 @@ static func crear() -> CharacterData:
 	})
 	_agregar(d, {
 		"id": "patada", "nombre": "Patada", "pose": "patada",
-		"danio": 55.0, "nivel": AttackData.Nivel.MEDIO,
+		"danio": 72.0, "nivel": AttackData.Nivel.MEDIO,
 		"startup": 5, "active": 3, "recovery": 10,
 		"hitstun": 19, "blockstun": 12, "hitstop": 6,
 		"hitbox": Rect2(50, -119, 77, 38), "empuje": 7.0,
@@ -101,9 +103,10 @@ static func crear() -> CharacterData:
 	_agregar(d, {
 		"id": "especial_1", "nombre": "Hay pollos por todos lados", "pose": "lanzar",
 		"dialogos": ["¡Hay pollos por todos lados!"],
-		"danio": 40.0, "chip": 0.2, "nivel": AttackData.Nivel.ALTO,
+		"danio": 52.0, "chip": 0.2, "nivel": AttackData.Nivel.ALTO,
 		"startup": 10, "active": 1, "recovery": 18,
 		"hitstun": 18, "blockstun": 10, "hitstop": 5, "empuje": 5.0,
+		"bonus_varios_golpes": 0.33,
 		"es_proyectil": true, "proyectil_tipo": "arco", "proyectil_cantidad": 3,
 		"proyectil_velocidad": 7.5, "proyectil_vy": [-6.0, -9.5, -13.0],
 		"proyectil_gravedad": 0.45, "proyectil_origen": Vector2(70, -150),
@@ -116,11 +119,11 @@ static func crear() -> CharacterData:
 	_agregar(d, {
 		"id": "especial_2", "nombre": "Hee hee", "pose": "embestida",
 		"dialogos": ["¡Hee hee!"],
-		"danio": 35.0, "chip": 0.1, "nivel": AttackData.Nivel.MEDIO,
+		"danio": 48.0, "chip": 0.1, "nivel": AttackData.Nivel.MEDIO,
 		"hitstun": 18, "blockstun": 10, "hitstop": 5, "empuje": 8.0,
 		"hitbox": Rect2(0, -170, 55, 165),  # el cuerpo de espaldas: pega una vez
 		"startup": 16, "active": 140, "recovery": 12,
-		"dash_velocidad": 2.95, "anim_activo": "moonwalk", "anim_activo_de_espaldas": true,
+		"dash_velocidad": 3.42, "anim_activo": "moonwalk", "anim_activo_de_espaldas": true,
 		"corta_al_pegar": true,  # si le pega, el moonwalk termina ahí
 		"ralentiza_al_usar": true, "ralentiza_frames": 30, "ralentiza_factor": 0.5,
 		"sonido": "especial",
@@ -128,7 +131,7 @@ static func crear() -> CharacterData:
 	})
 	# Ulti: pide con el celular y la moto del delivery cruza toda la pantalla.
 	_agregar(d, {
-		"id": "ulti", "nombre": "Pedido en camino", "pose": "ulti",
+		"id": "ulti", "nombre": "Pedido en camino", "pose": "ulti", "no_cancelable": true,
 		"dialogos": ["¡Pedido en camino!"],
 		"danio": 280.0, "chip": 0.15, "nivel": AttackData.Nivel.MEDIO,
 		"startup": 30, "active": 1, "recovery": 30,

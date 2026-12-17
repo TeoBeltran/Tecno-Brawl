@@ -24,7 +24,8 @@ static func crear() -> CharacterData:
 	d.velocidad_movimiento = 0.8
 	d.velocidad_ataque = 0.8
 	d.fuerza_salto = 14.0  # más bajo que el resto (el normal es 17)
-	d.saltos_extra = 0     # sin doble salto
+	d.saltos_extra = 0
+	d.cura_al_bloquear = 50.0     # sin doble salto
 	d.escala_hurtbox = Vector2(1.4, 1.16)  # más ancho y alto que el Genérico
 	d.color_p1 = Color(0.12, 0.45, 0.36)  # el buzo verde
 	d.color_p2 = Color(0.6, 0.22, 0.2)
@@ -117,7 +118,7 @@ static func crear() -> CharacterData:
 	_agregar(d, {
 		"id": "ulti", "nombre": "¿Ya pidieron comida?", "pose": "ulti",
 		"dialogos": ["¿Ya pidieron comida?"],
-		"danio": 75.0, "chip": 0.25, "nivel": AttackData.Nivel.MEDIO,
+		"danio": 86.0,  # +15% "chip": 0.25, "nivel": AttackData.Nivel.MEDIO,
 		"startup": 6, "active": 30, "recovery": 24,
 		"hitstun": 24, "blockstun": 10, "hitstop": 6,
 		"hitbox": Rect2(30, -158, 68, 45), "empuje": 3.0,

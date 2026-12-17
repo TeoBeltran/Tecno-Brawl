@@ -32,7 +32,6 @@ static func crear() -> CharacterData:
 	d.velocidad_ataque = 1.4
 	d.fuerza_salto = 16.5
 	d.saltos_extra = 1  # doble salto
-	d.dash_doble_toque = 11.0  # mini dash tocando dos veces ← o → (~90 px)
 	d.escala_hurtbox = Vector2(1.05, 1.13)
 	d.color_p1 = Color(0.15, 0.15, 0.15)
 	d.color_p2 = Color(0.45, 0.85, 0.2)
@@ -107,22 +106,22 @@ static func crear() -> CharacterData:
 	_agregar(d, {
 		"id": "especial_1", "nombre": "La peluca", "pose": "lanzar", "anim": "peluca",
 		"dialogos": ["¡SOPLA, HIJO DE PERRA!"],
-		"danio": 100.0, "chip": 0.2, "nivel": AttackData.Nivel.ALTO,
+		"danio": 115.0, "chip": 0.2, "nivel": AttackData.Nivel.ALTO,
 		"startup": 16, "active": 6, "recovery": 16,
 		"hitstun": 26, "blockstun": 14, "hitstop": 9,
 		"empuje": 22.0, "lanza": 6.0, "temblor": true,  # mucho knockback
 		"es_proyectil": true, "proyectil_velocidad": 8.0, "proyectil_sprite": "peluca_vuela",
 		"proyectil_origen": Vector2(110, -135), "proyectil_tamano": Vector2(64, 56),
-		"cooldown": 210, "medidor_al_usar": 3.0,
+		"cooldown": 150, "medidor_al_usar": 3.0,
 	})
-	# Monster Rush: se toma la lata y sale disparado (~220 px), con estela verde.
+	# Monster Rush: se toma la lata y sale disparado (~370 px), con estela verde.
 	_agregar(d, {
 		"id": "especial_2", "nombre": "Monster Rush", "pose": "embestida",
-		"dialogos": ["¡MONSTER RUSH!"],
+		"dialogos": ["Aguante la MONSTEEEERRRR"],
 		"anim": "rush", "anim_activo": "rush_dash", "anim_recuperacion": "rush_fin",
 		"estela": "estela",
 		"danio": 110.0, "chip": 0.2, "nivel": AttackData.Nivel.MEDIO,
-		"startup": 18, "active": 12, "recovery": 14,
+		"startup": 18, "active": 36, "recovery": 14,  # el dash dura y recorre x3
 		"hitstun": 24, "blockstun": 14, "hitstop": 9,
 		"hitbox": Rect2(20, -150, 75, 150), "empuje": 12.0, "temblor": true,
 		"dash_velocidad": 12.1, "corta_al_pegar": true,
@@ -131,10 +130,10 @@ static func crear() -> CharacterData:
 	# Ulti: saca una Monster blanca y una rosa, se las toma, carga el
 	# rasenshuriken con el logo de Monster y lo lanza recto (Fede6).
 	_agregar(d, {
-		"id": "ulti", "nombre": "Rasenshuriken Monster", "pose": "ulti",
+		"id": "ulti", "nombre": "Rasenshuriken Monster", "pose": "ulti", "no_cancelable": true,
 		"dialogos": ["¡Seré el próximo Hokage de Tortuguitas!"],
 		"anim": "ulti_monster", "anim_prepara_en_3": true,
-		"danio": 240.0, "nivel": AttackData.Nivel.ALTO,
+		"danio": 275.0, "nivel": AttackData.Nivel.ALTO,
 		"startup": 63, "active": 4, "recovery": 30,
 		"hitstun": 40, "blockstun": 20, "hitstop": 14,
 		"empuje": 18.0, "lanza": 10.0, "temblor": true,

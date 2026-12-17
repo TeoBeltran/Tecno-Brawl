@@ -1,10 +1,12 @@
 class_name MenuPrincipal
 extends Control
-## Menú principal: Jugar (1P vs CPU), Modo Historia, Jugar en LAN, Controles y Salir.
+## Menú principal: Jugar (1P vs CPU), Modo Historia, Jugar en LAN, Controles,
+## Opciones y Salir.
 
 signal jugar
 signal torre
 signal lan
+signal opciones
 
 var botones: Array[Button] = []
 var controles: PantallaControles
@@ -40,7 +42,7 @@ func _ready() -> void:
 	caja.add_child(titulo)
 
 	var sub := Label.new()
-	sub.text = "beta 1"
+	sub.text = "v 1.0.0"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_font_size_override("font_size", 20)
 	sub.add_theme_color_override("font_color", Color(0.8, 0.7, 1.0))
@@ -61,6 +63,10 @@ func _ready() -> void:
 		lan.emit())
 	boton_controles = _boton("CONTROLES", caja)
 	boton_controles.pressed.connect(_abrir_controles)
+	var b_opciones := _boton("OPCIONES", caja)
+	b_opciones.pressed.connect(func() -> void:
+		Sonido.tocar("menu_elegir")
+		opciones.emit())
 	var b_salir := _boton("SALIR", caja)
 	b_salir.pressed.connect(func() -> void: get_tree().quit())
 	caja.add_child(_espacio(10))

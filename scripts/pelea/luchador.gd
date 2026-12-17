@@ -45,6 +45,13 @@ var golpes_restantes := 0
 ## Gas del Psico: frames que le quedan, el ataque (caja y daño) y los frames
 ## seguidos que el rival lleva adentro.
 var gas_frames := 0
+## Frames seguidos cubriéndose (para la regla de los 2 segundos).
+var frames_bloqueo := 0
+const BLOQUEO_TAPA := 75.0         # lo máximo que tapa el bloqueo por golpe
+const BLOQUEO_MAX := 120          # más de 2 s cubriéndose: la guardia falla
+const BLOQUEO_FALLA_DANIO := 0.05 # se come el 5% de su vida máxima
+const BLOQUEO_FALLA_LENTO := 240  # 4 s lento (moverse y pegar)
+const BLOQUEO_FALLA_CD := 60      # +1 s de recarga a sus especiales
 var gas_ataque: AttackData = null
 var gas_contacto := 0
 var frames_desde_golpe := 0
@@ -125,6 +132,7 @@ func reiniciar(x: float, mirar: int) -> void:
 	lentitud_factor = 1.0
 	transformado_frames = 0
 	gas_frames = 0
+	frames_bloqueo = 0
 	queue_redraw()
 
 
@@ -187,6 +195,12 @@ func tick() -> void:
 	for k in cooldowns.keys():
 		if cooldowns[k] > 0:
 			cooldowns[k] -= 1
+	if estado == Estado.BLOQUEANDO or estado == Estado.BLOCKSTUN:
+		frames_bloqueo += 1
+		if frames_bloqueo > BLOQUEO_MAX:
+			_falla_guardia()
+	else:
+		frames_bloqueo = 0
 
 	match estado:
 		Estado.KO:
@@ -606,7 +620,8 @@ func transformar() -> void:
 	for k in cooldowns.keys():
 		cooldowns[k] = 0
 	if pelea:
-		pelea.efectos.texto("+%d" % int(vida - antes), position + Vector2(0, -alto() - 40), Color(0.5, 1.0, 0.5), 30, 60)
+		if vida > antes:
+			pelea.efectos.texto("+%d" % int(vida - antes), position + Vector2(0, -alto() - 40), Color(0.5, 1.0, 0.5), 30, 60)
 		pelea.temblar(10, 6.0)
 	Sonido.tocar("ulti")
 
@@ -648,10 +663,10 @@ func _tick_gas() -> void:
 		return
 	gas_contacto += 1
 	if gas_contacto % 60 == 0:
-		rival.vida = maxf(0.0, rival.vida - gas_ataque.gas_danio)
+		rival.vida = maxf(0.0, rival.vida - rival.dano_real(gas_ataque.gas_danio * datos.multiplicador_danio))
 		rival.flash = 6
 		if pelea:
-			pelea.efectos.texto("-%d" % int(gas_ataque.gas_danio), rival.position + Vector2(0, -200), Color(0.6, 1.0, 0.3), 22, 45)
+			pelea.efectos.texto("-%d" % int(gas_ataque.gas_danio * datos.multiplicador_danio), rival.position + Vector2(0, -200), Color(0.6, 1.0, 0.3), 22, 45)
 		if rival.vida <= 0.0:
 			rival.recibir_golpe(gas_ataque, mirando)  # cae noqueado
 
@@ -721,19 +736,50 @@ func aplicar_lentitud(frames: int, factor: float) -> void:
 		pelea.efectos.texto("¡LENTO!", position + Vector2(0, -alto() - 50), Color(0.75, 0.55, 1.0), 26, 50)
 
 
+## Se cubrió más de 2 segundos seguidos: la guardia falla. Se come el 5% de su
+## vida máxima, queda lento 4 s (moverse y pegar), sus especiales tardan 1 s más
+## y queda aturdido un momento.
+func _falla_guardia() -> void:
+	frames_bloqueo = 0
+	vida = maxf(0.0, vida - datos.vida_maxima * BLOQUEO_FALLA_DANIO)
+	aplicar_lentitud(BLOQUEO_FALLA_LENTO, 0.7)
+	for id: String in ["especial_1", "especial_2"]:
+		cooldowns[id] = int(cooldowns.get(id, 0)) + BLOQUEO_FALLA_CD
+	flash = 10
+	if pelea:
+		pelea.efectos.texto("¡GUARDIA FALLÓ!", position + Vector2(0, -alto() - 60), Color(1.0, 0.45, 0.3), 28, 60)
+		pelea.efectos.texto("-%d" % int(datos.vida_maxima * BLOQUEO_FALLA_DANIO), position + Vector2(0, -200), Color.WHITE, 22, 45)
+	Sonido.tocar("impacto_fuerte")
+	if vida <= 0.0:
+		_cambiar(Estado.KO, true)
+		return
+	stun = 30
+	_cambiar(Estado.HITSTUN, true)
+
+
+## Daño que recibe de verdad: en Modo Super Pachoncito (Tizi) la mitad.
+func dano_real(x: float) -> float:
+	return x * 0.5 if transformado() else x
+
+
 ## Armadura: si está en un ataque con armadura, recibe el daño sin frenarse.
 func aguantar_golpe(a: AttackData) -> bool:
+	if estado == Estado.ATACANDO and ataque_actual and ataque_actual.no_cancelable and vida - dano_real(a.danio) > 0.0:
+		vida -= dano_real(a.danio)
+		sumar_medidor(a.danio * MEDIDOR_POR_RECIBIR)
+		flash = 6
+		return true
 	if estado != Estado.ATACANDO or armadura_restante <= 0 or a.es_agarre:
 		return false
 	armadura_restante -= 1
-	vida = maxf(1.0, vida - a.danio)
+	vida = maxf(1.0, vida - dano_real(a.danio))
 	sumar_medidor(a.danio * MEDIDOR_POR_RECIBIR)
 	flash = 6
 	return true
 
 
 func recibir_golpe(a: AttackData, dir: int) -> void:
-	vida = maxf(0.0, vida - a.danio)
+	vida = maxf(0.0, vida - dano_real(a.danio))
 	sumar_medidor(a.danio * MEDIDOR_POR_RECIBIR)
 	flash = 8
 	ataque_actual = null
@@ -759,11 +805,50 @@ func recibir_golpe(a: AttackData, dir: int) -> void:
 
 func recibir_bloqueo(a: AttackData, dir: int) -> void:
 	if vida > 1.0:
-		vida = maxf(1.0, vida - a.danio * a.chip)  # el chip nunca mata
+		vida = maxf(1.0, vida - dano_real(a.danio * a.chip))  # el chip nunca mata
+	# El bloqueo tapa como máximo 75 de daño: el resto entra igual.
+	var exceso := dano_real(maxf(0.0, a.danio - BLOQUEO_TAPA))
+	if exceso > 0.0:
+		vida = maxf(0.0, vida - exceso)
+		if pelea:
+			pelea.efectos.texto("-%d" % int(exceso), position + Vector2(0, -200), Color.WHITE, 22, 45)
+		if vida <= 0.0:
+			_cambiar(Estado.KO, true)
+			vel = Vector2(dir * 9.0, -13.0)
+			en_suelo = false
+			return
+	# Gonza, Elias y Doris recuperan vida al bloquear.
+	if datos.cura_al_bloquear > 0.0 and vida < datos.vida_maxima:
+		var antes := vida
+		vida = minf(datos.vida_maxima, vida + datos.cura_al_bloquear)
+		if pelea:
+			pelea.efectos.texto("+%d" % int(vida - antes), position + Vector2(0, -alto() - 40), Color(0.5, 1.0, 0.5), 24, 45)
 	sumar_medidor(a.danio * MEDIDOR_POR_BLOQUEAR)
+	if datos.contra_al_bloquear > 0.0 or datos.empuja_al_bloquear:
+		_contra_al_bloquear()
 	stun = a.blockstun
 	vel.x = dir * a.empuje * 0.7
 	_cambiar(Estado.BLOCKSTUN, true)
+
+
+## Ian y Tizi: al bloquear, el rival sale empujado lejos (Tizi además le hace daño).
+func _contra_al_bloquear() -> void:
+	if rival == null or rival.estado == Estado.KO:
+		return
+	var c := AttackData.new()
+	c.id = "contra"
+	c.danio = datos.contra_al_bloquear
+	c.hitstun = 14
+	c.empuje = 16.0
+	var lejos := 1 if rival.position.x >= position.x else -1
+	if pelea:
+		pelea.efectos.texto("¡CONTRA!", rival.position + Vector2(0, -rival.alto() - 30), Color(1.0, 0.6, 0.2), 26, 40)
+		if c.danio > 0.0:
+			pelea.efectos.texto("-%d" % int(rival.dano_real(c.danio)), rival.position + Vector2(0, -200), Color.WHITE, 22, 45)
+	if not rival.aguantar_golpe(c):
+		rival.recibir_golpe(c, lejos)
+	if datos.lento_al_bloquear > 0 and rival.estado != Estado.KO:
+		rival.aplicar_lentitud(datos.lento_al_bloquear, 0.7)
 
 
 func puede_bloquear(a: AttackData) -> bool:

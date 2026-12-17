@@ -22,6 +22,8 @@ var vida := -1
 var limites := false
 ## Si tiene texto se dibuja como un cartel (ulti de Adrian).
 var texto := ""
+## Número de tirada (los que salieron juntos comparten el número).
+var tirada := 0
 
 
 func esperando() -> bool:
@@ -58,7 +60,8 @@ func _tamano() -> Vector2:
 
 func caja() -> Rect2:
 	var t := _tamano()
-	return Rect2(position + ataque.proyectil_caja_offset - t / 2.0, t)
+	var off := Vector2(ataque.proyectil_caja_offset.x * dir, ataque.proyectil_caja_offset.y)
+	return Rect2(position + off - t / 2.0, t)
 
 
 ## Los que se pueden anular chocando con otro proyectil.

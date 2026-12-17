@@ -26,13 +26,15 @@ const ANIMACIONES := [
 static func crear() -> CharacterData:
 	var d := CharacterData.new()
 	d.nombre = "Tizi"
-	d.vida_maxima = 800.0
-	d.velocidad_movimiento = 1.2
-	d.velocidad_ataque = 1.4
+	d.vida_maxima = 1200.0
+	d.cura_por_golpe_transformado = 0.25  # en la ulti, sus golpes lo curan el 25%
+	d.dialogo_combo = "Esto es por Boog"  # al meter 3 golpes seguidos
+	d.velocidad_movimiento = 1.6
+	d.velocidad_ataque = 1.6
 	d.fuerza_salto = 17.0
 	d.saltos_extra = 1  # doble salto
 	d.dash_doble_toque = 11.0  # mini dash tocando dos veces ← o → (~90 px)
-	d.carga_ulti = 1.5  # la barra de ulti se llena con un 33% menos
+	d.carga_ulti = 2.0  # la barra de ulti se llena con la mitad
 	d.escala_anim = {"auto": 2.0, "auto_andando": 2.0}  # el auto a tamaño real
 	d.escala_hurtbox = Vector2(0.8, 1.13)  # 20% más angosto, por flaco
 	d.color_p1 = Color(0.35, 0.65, 0.95)
@@ -107,6 +109,7 @@ static func crear() -> CharacterData:
 	# Poco daño, pero deja al rival al 70% de velocidad por 4 s. Cooldown 7 s.
 	var auto := _agregar(d, {
 		"id": "especial_1", "nombre": "El auto", "pose": "embestida", "anim": "auto",
+		"dialogos": ["Uy re choqué lpm"],
 		# Preparación: se sube al auto ("auto"); activo: el auto andando en loop
 		# ("auto_andando"); recuperación: se baja (la tira "auto" al revés).
 		"anim_activo": "auto_andando",
@@ -117,35 +120,38 @@ static func crear() -> CharacterData:
 		# golpear es todo el auto.
 		"hitbox": Rect2(150, -170, 120, 170), "hurtbox_ataque": Rect2(-260, -230, 520, 230),
 		"empuje": 10.0,
-		"dash_velocidad": 10.2, "corta_al_pegar": true,  # ~350 px de recorrido + el auto
+		"dash_velocidad": 8.74, "corta_al_pegar": true,  # ~350 px de recorrido + el auto
 		"ralentiza_frames": 240, "ralentiza_factor": 0.7,
 		"cooldown": 420, "medidor_al_usar": 3.0,
 	})
-	# Chancletazo: tira la chancla, lenta y en arco, llega a ~420 px.
+	# Chancletazo: tira la chancla, recta, hasta que sale de la pantalla.
 	var chancla := _agregar(d, {
 		"id": "especial_2", "nombre": "Chancletazo", "pose": "lanzar", "anim": "chancla", "anim_respaldo": "punch",
+		"dialogos": ["Con esta me pega mi vieja"],
 		"danio": 90.0, "chip": 0.2, "nivel": AttackData.Nivel.ALTO,
 		"startup": 12, "active": 4, "recovery": 18,
 		"hitstun": 22, "blockstun": 12, "hitstop": 8, "empuje": 7.0,
-		"es_proyectil": true, "proyectil_tipo": "arco", "proyectil_sprite": "chancla_vuela",
-		"proyectil_velocidad": 11.6, "proyectil_vy": [-16.0], "proyectil_gravedad": 1.4,
-		"proyectil_origen": Vector2(70, -150), "proyectil_tamano": Vector2(40, 30),
-		"proyectil_alcance": 420.0,
+		"es_proyectil": true, "proyectil_tipo": "recto", "proyectil_sprite": "chancla_vuela",
+		"proyectil_velocidad": 11.6,
+		"proyectil_origen": Vector2(70, -130), "proyectil_tamano": Vector2(40, 30),
 		"cooldown": 180, "medidor_al_usar": 3.0,
 	})
 	# Ulti: "Modo Super Pachoncito: ACTIVADO". Aura dorada y de traje: recupera
 	# 300 de vida y por 10 s de pelea va más rápido, el auto pega más y la
 	# chancla pasa a ser una biblia. Al activarla se reinician los cooldowns.
 	_agregar(d, {
-		"id": "ulti", "nombre": "Modo Super Pachoncito", "pose": "ulti", "anim": "ulti", "anim_respaldo": "idle",
+		"id": "ulti", "nombre": "Modo Super Pachoncito", "pose": "ulti", "no_cancelable": true, "anim": "ulti", "anim_respaldo": "idle",
 		"dialogos": ["¡Modo Super Pachoncito: ACTIVADO!"],
-		"danio": 0.0, "hitbox": Rect2(),
+		# Al activarla acerca al rival si está adelante en un área del ancho de
+		# su auto (~240 px): no le hace daño, solo lo trae al lado.
+		"danio": 0.0, "hitbox": Rect2(20, -170, 240, 170), "atrae": true, "no_bloqueable": true,
+		"hitstun": 20, "empuje": 0.0,
 		"startup": 40, "active": 1, "recovery": 20,
 		"transforma": true,
 	})
 	d.transformacion_frames = 600       # 10 s de pelea
 	d.transformacion_vel = 0.2          # +1 en Vel Golpe y Vel Mov
-	d.transformacion_cura = 300.0
+	d.transformacion_cura = 0.0  # ya no se cura al transformarse (solo el 25% de lo que pega)
 
 	# Ataques que cambian mientras está transformado.
 	var auto_t := auto.duplicate() as AttackData
@@ -154,6 +160,7 @@ static func crear() -> CharacterData:
 	d.ataques_transformado["especial_1"] = auto_t
 	var biblia := chancla.duplicate() as AttackData
 	biblia.nombre = "Biblia"
+	biblia.dialogos = ["Ahora vendo Biblias"]
 	biblia.danio = 35.0
 	biblia.proyectil_tipo = "recto"
 	biblia.proyectil_sprite = "biblia"

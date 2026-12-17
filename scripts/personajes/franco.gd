@@ -11,6 +11,9 @@ extends RefCounted
 ## Las hitboxes están medidas sobre los dibujos (a escala 0.667).
 
 const CARPETA := "res://personajes/Franco/sprites/"
+## Skins: carpeta de sprites de cada una (0 = la normal, 1 = FrancoB). Solo cambia
+## el dibujo; ataques, stats y textos son los mismos.
+const SKINS := ["res://personajes/Franco/sprites/", "res://personajes/FrancoB/sprites/"]
 const ANIMACIONES := [
 	"idle", "walk", "jump", "crouch", "block",
 	"punch", "kick", "low_kick", "jump_punch", "jump_kick",
@@ -19,7 +22,7 @@ const ANIMACIONES := [
 ]
 
 
-static func crear() -> CharacterData:
+static func crear(skin := 0) -> CharacterData:
 	var d := CharacterData.new()
 	d.nombre = "Franco"
 	d.vida_maxima = 1000.0
@@ -27,11 +30,13 @@ static func crear() -> CharacterData:
 	d.velocidad_ataque = 1.0
 	d.fuerza_salto = 17.0
 	d.saltos_extra = 1  # doble salto
+	d.multiplicador_danio = 1.1  # +10% de daño en todo
+	d.dash_doble_toque = 11.0  # mini dash tocando dos veces ← o →
 	d.escala_hurtbox = Vector2(1.1, 1.2)  # un poco más alto que el Genérico (galera incluida)
 	d.color_p1 = Color(0.2, 0.2, 0.24)  # ropa negra
 	d.color_p2 = Color(0.55, 0.2, 0.25)
 
-	d.sprites = CharacterData.cargar_tiras(CARPETA, ANIMACIONES, 560, 400)
+	d.sprites = CharacterData.cargar_tiras(SKINS[clampi(skin, 0, SKINS.size() - 1)], ANIMACIONES, 560, 400)
 	d.sprite_pies = Vector2(280, 380)
 	d.sprite_escala = 0.667
 	d.sprite_centro_proyectil = Vector2(280, 200)
@@ -120,7 +125,7 @@ static func crear() -> CharacterData:
 	})
 	# Ulti: dice la frase, carga 1 segundo y sale el rayo de punta a punta.
 	_agregar(d, {
-		"id": "ulti", "nombre": "¡Néstor está vivo!", "pose": "ulti",
+		"id": "ulti", "nombre": "¡Néstor está vivo!", "pose": "ulti", "no_cancelable": true,
 		"dialogos": ["¡NÉSTOR ESTÁ VIVOOO!"],
 		"danio": 50.0, "chip": 0.25, "nivel": AttackData.Nivel.MEDIO,
 		"startup": 60, "active": 24, "recovery": 26,

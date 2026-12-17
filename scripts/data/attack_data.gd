@@ -76,6 +76,15 @@ enum Nivel { ALTO, MEDIO, BAJO }
 @export var atrae: bool = false
 ## Golpes que aguanta sin frenarse mientras hace el ataque (caparazón de Elias).
 @export var armadura: int = 0
+## No se puede cancelar: si le pegan mientras lo hace, recibe el daño pero sigue
+## (ultis de Franco, Ian, Katana y Fede). Si el golpe lo noquea, cae igual.
+@export var no_cancelable: bool = false
+## Las ultis no se bloquean, salvo las que tienen esto (Katana: agachado y
+## bloqueando; igual el bloqueo tapa como máximo 75 de daño).
+@export var ulti_bloqueable: bool = false
+## Si es mayor a 0, el daño es esta parte de la vida máxima del rival (ulti de
+## Katana: 0.33) en vez de "danio".
+@export var danio_pct_vida_rival: float = 0.0
 ## Mientras hace el ataque, los proyectiles lo atraviesan.
 @export var inmune_proyectiles: bool = false
 ## Tira que se repite mientras el ataque está activo (caparazón, moonwalk).
@@ -140,6 +149,9 @@ var sub_ataque: AttackData = null
 ## Tipo "cae": se ve arriba del rival mientras espera (aires del Psico), en vez
 ## de caer desde afuera de la pantalla.
 @export var proyectil_visible_esperando: bool = false
+## Varios proyectiles de la misma tirada: si pega más de uno, el segundo que pega
+## hace este extra (0.33 = +33%); solo uno lo tiene (pollos de Ian).
+@export var bonus_varios_golpes: float = 0.0
 ## Transformación (ulti de Tizi): al terminar la preparación activa el modo
 ## transformado del personaje (ver CharacterData.transformacion_*).
 @export var transforma: bool = false

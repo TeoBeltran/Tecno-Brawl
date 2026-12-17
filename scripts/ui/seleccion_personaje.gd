@@ -53,11 +53,16 @@ const EQUIPO := [
 ## Fila 2, después del Aleatorio: personajes futuros (bloqueados, con ícono de color).
 const FUTUROS := [
 	"Puff", "Bombardilo", "Linyera", "Wolverine", "Ojos Locos",
-	"IT del Abastecedor", "Falso Viernes", "Mr. Increíble", "Capitán Delphi",
+	"Falso Viernes", "Mr. Increíble", "Capitán Delphi", "adrian",
 ]
+## Nombre que se muestra en los que todavía no son jugables.
+const NOMBRE_BLOQUEADO := "Próximamente"
+## "adrian" en FUTUROS: el lugar de Adrian. Bloqueado ("???") hasta poner su
+## código en Opciones > Códigos; en LAN queda bloqueado siempre.
 
 ## Cada slot es un Dictionary: nombre, icono (Texture2D o null), stats (Array),
-## datos (CharacterData o null) y libre (bool).
+## datos (CharacterData o null) y libre (bool). Si tiene "skins" (Array de
+## CharacterData, la 0 es la normal), con Espacio se cambia de skin.
 var slots: Array[Dictionary] = []
 var cursor := 0
 var cursor_bot := 1  # el cursor del bot (arranca en Aleatorio, ver _actualizar_bot)
@@ -68,6 +73,12 @@ var elegido_idx := 0
 var fase := 0
 ## El personaje del bot que se eligió (con Aleatorio, el que salió).
 var bot_idx := 1
+## Skin que está mirando cada lado (se vuelve a 0 al mover el cursor) y la que
+## quedó elegida.
+var skin_p1 := 0
+var skin_bot := 0
+var elegido_skin := 0
+var bot_skin := 0
 var confirmado := false
 var frames := 0
 var frames_confirmado := 0
@@ -127,12 +138,14 @@ func _armar_slots() -> void:
 	var n_relleno := 0
 	for e: Dictionary in EQUIPO:
 		var s := {
-			"nombre": e.nombre, "icono": _icono(e.id),
+			"nombre": e.nombre if jugables.has(e.id) else NOMBRE_BLOQUEADO, "icono": _icono(e.id),
 			"stats": e.stats, "datos": null, "libre": false,
 		}
 		if jugables.has(e.id):
 			s.datos = jugables[e.id]
 			s.libre = true
+			if e.id == "franco" and not online:
+				s.skins = [s.datos, PersonajeFranco.crear(1)]  # Franco y FrancoB
 		if s.icono == null:
 			n_relleno += 1
 			s.icono = _relleno(n_relleno)
@@ -144,14 +157,27 @@ func _armar_slots() -> void:
 	})
 	for nombre: String in FUTUROS:
 		n_relleno += 1
+		if nombre == "adrian":
+			if Opciones.desbloqueado("adrian") and not online:
+				var ic := _icono("adrian")
+				slots.append({
+					"nombre": "Doris", "icono": ic if ic else _relleno(n_relleno),
+					"stats": [], "datos": PersonajeAdrian.crear(), "libre": true,
+				})
+			else:
+				slots.append({
+					"nombre": "???", "icono": _relleno(n_relleno),
+					"stats": [], "datos": null, "libre": false,
+				})
+			continue
 		slots.append({
-			"nombre": nombre, "icono": _relleno(n_relleno),
+			"nombre": NOMBRE_BLOQUEADO, "icono": _relleno(n_relleno),
 			"stats": [], "datos": null, "libre": false,
 		})
 	while slots.size() < COLUMNAS * FILAS:
 		n_relleno += 1
 		slots.append({
-			"nombre": "???", "icono": _relleno(n_relleno),
+			"nombre": NOMBRE_BLOQUEADO, "icono": _relleno(n_relleno),
 			"stats": [], "datos": null, "libre": false,
 		})
 
@@ -202,6 +228,14 @@ func _actualizar_bot() -> void:
 			return
 
 
+## Los datos del slot i con la skin dada (sin skins, los de siempre).
+func _datos(i: int, skin: int) -> CharacterData:
+	var sk: Array = slots[i].get("skins", [])
+	if sk.is_empty():
+		return slots[i].datos
+	return sk[clampi(skin, 0, sk.size() - 1)]
+
+
 ## Índices de los personajes jugables (sin el Aleatorio).
 func _jugables() -> Array:
 	var res := []
@@ -215,13 +249,13 @@ func _jugables() -> Array:
 func _actualizar_previews() -> void:
 	_actualizar_bot()
 	var s := slots[cursor]
-	var d: CharacterData = s.datos
+	var d: CharacterData = _datos(cursor, skin_p1)
 	preview_p1.datos = d if (d and s.libre) else datos_silueta
 	if s.get("aleatorio", false):
 		preview_p1.datos = slots[_jugables()[0]].datos  # después gira (ver _process)
 	preview_p1.frame_estado = 0
 	var sb := slots[cursor_bot]
-	var db: CharacterData = sb.datos
+	var db: CharacterData = _datos(cursor_bot, skin_bot)
 	preview_bot.datos = db if (db and sb.libre) else datos_silueta
 	if sb.get("aleatorio", false):
 		preview_bot.datos = slots[_jugables()[0]].datos
@@ -255,7 +289,7 @@ func _process(_delta: float) -> void:
 		frames_confirmado += 1
 		if frames_confirmado >= 70:
 			set_process(false)
-			elegido.emit(slots[elegido_idx].datos, slots[bot_idx].datos)
+			elegido.emit(_datos(elegido_idx, elegido_skin), _datos(bot_idx, bot_skin))
 		return
 	# Unos frames de gracia para que la tecla que abrió esta pantalla no elija sola.
 	if frames > 8:
@@ -273,6 +307,9 @@ func _lista(j: int) -> bool:
 
 
 func _apreto(a: String, b: String) -> bool:
+	# Espacio también es "ui_accept" en Godot, pero acá cambia la skin: no elige.
+	if b == "ui_accept" and Input.is_physical_key_pressed(KEY_SPACE):
+		return Input.is_action_just_pressed(a)
 	return Input.is_action_just_pressed(a) or Input.is_action_just_pressed(b)
 
 
@@ -316,11 +353,25 @@ func _leer_input() -> void:
 		var fila := posmod(actual / COLUMNAS + dy, FILAS)
 		if fase == 0:
 			cursor = fila * COLUMNAS + col
+			skin_p1 = 0
 		else:
 			cursor_bot = fila * COLUMNAS + col
+			skin_bot = 0
 		aviso_frames = 0
 		Sonido.tocar("menu_mover")
 		_actualizar_previews()
+
+	# Espacio: cambia la skin del personaje que se está mirando (si tiene).
+	if Input.is_action_just_pressed("ui_select"):
+		var i_s := cursor if fase == 0 else cursor_bot
+		var sk: Array = slots[i_s].get("skins", [])
+		if sk.size() > 1:
+			if fase == 0:
+				skin_p1 = (skin_p1 + 1) % sk.size()
+			else:
+				skin_bot = (skin_bot + 1) % sk.size()
+			Sonido.tocar("menu_mover")
+			_actualizar_previews()
 
 	if _apreto("p1_pina", "ui_accept"):
 		var i := cursor if fase == 0 else cursor_bot
@@ -337,14 +388,16 @@ func _leer_input() -> void:
 		if fase == 0:
 			# Primer paso: el tuyo. Ahora se elige el del bot.
 			elegido_idx = idx
-			preview_p1.datos = slots[idx].datos
+			elegido_skin = skin_p1 if idx == i else 0
+			preview_p1.datos = _datos(idx, elegido_skin)
 			preview_p1.festejar()  # pose de victoria al elegirlo
 			fase = 1
 			if modo_torre:
 				confirmado = true  # en la torre no se elige rival
 		else:
 			bot_idx = idx
-			preview_bot.datos = slots[idx].datos
+			bot_skin = skin_bot if idx == i else 0
+			preview_bot.datos = _datos(idx, bot_skin)
 			preview_bot.festejar()
 			fase = 2  # falta la dificultad
 
@@ -563,6 +616,13 @@ func _draw() -> void:
 	_texto(String(s1.nombre).to_upper(), X_P1, 488, 34, Color.WHITE, 8)
 	if not modo_torre:
 		_texto(String(sb.nombre).to_upper(), X_BOT, 488, 34, Color.WHITE, 8)
+	# Skin (si el personaje tiene más de una)
+	var n1: int = s1.get("skins", []).size()
+	if n1 > 1:
+		_texto("SKIN %d/%d  (Espacio)" % [(elegido_skin if _lista(1) else skin_p1) + 1, n1], X_P1, 452, 16, COLOR_CURSOR, 4)
+	var nb: int = sb.get("skins", []).size()
+	if nb > 1 and not modo_torre:
+		_texto("SKIN %d/%d  (Espacio)" % [(bot_skin if _lista(2) else skin_bot) + 1, nb], X_BOT, 452, 16, COLOR_CURSOR, 4)
 
 	_texto("VS", CENTRO, 150, 64, COLOR_CURSOR, 12)
 	_dibujar_stats(s1, sb)

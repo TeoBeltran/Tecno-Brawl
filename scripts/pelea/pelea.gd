@@ -46,6 +46,9 @@ var efectos: CapaEfectos
 var hud: Hud
 var luchadores: Array[Luchador] = []
 var proyectiles: Array[Proyectil] = []
+## Tiradas de proyectiles: número de la última y cuántos pegaron de cada una.
+var tirada_sig := 0
+var golpes_tirada := {}
 ## Ayudantes invocados (Lore de Adrian).
 var invocaciones: Array[Lore] = []
 
@@ -235,7 +238,7 @@ func _mostrar_mensaje(t: String, sub := "", frames := 90) -> void:
 # ------------------------------------------------------------------ loop
 
 func _physics_process(_delta: float) -> void:
-	if Input.is_action_just_pressed("debug_cajas"):
+	if Debug.ACTIVO and Input.is_action_just_pressed("debug_cajas"):
 		mostrar_cajas = not mostrar_cajas
 		efectos.queue_redraw()
 	if online:
@@ -523,7 +526,7 @@ func _chequear_proyectiles() -> void:
 					for q in proyectiles:
 						if q != p and q.dueno == p.dueno and q.ataque == p.ataque:
 							q.ya_pego = true
-				_resolver_golpe(p.dueno, defensor, p.ataque, p.position, p.dir)
+				_resolver_golpe(p.dueno, defensor, _con_bonus_tirada(p), p.position, p.dir)
 				break
 		if p.position.x < -450.0 or p.position.x > 1730.0:
 			p.vivo = false
@@ -538,6 +541,18 @@ func _resolver_golpe(atacante: Luchador, defensor: Luchador, a: AttackData, punt
 	# El daño de una ulti no carga la barra de nadie (ni del que pega ni del que
 	# recibe o bloquea). También cubre la moto de Ian y los golpes del combo de Elias.
 	var es_ulti := a.id == "ulti" or (atacante.ataque_actual != null and atacante.ataque_actual.id == "ulti")
+	# Ulti de Katana: saca un porcentaje de la vida máxima del rival.
+	if a.danio_pct_vida_rival > 0.0:
+		a = a.duplicate() as AttackData
+		a.danio = roundf(defensor.datos.vida_maxima * a.danio_pct_vida_rival)
+	# Personajes con más daño (multiplicador_danio).
+	if atacante.datos.multiplicador_danio != 1.0:
+		a = a.duplicate() as AttackData
+		a.danio = roundf(a.danio * atacante.datos.multiplicador_danio)
+	# Psico: mientras dura su nube de gas, todos sus golpes hacen +25%.
+	if atacante.gas_frames > 0:
+		a = a.duplicate() as AttackData
+		a.danio = roundf(a.danio * 1.25)
 	var medidor_antes := defensor.medidor
 	var pego := _resolver_golpe_interno(atacante, defensor, a, punto, dir, es_ulti)
 	if es_ulti:
@@ -551,10 +566,20 @@ func _resolver_golpe_interno(atacante: Luchador, defensor: Luchador, a: AttackDa
 	if es_ulti:
 		u = a if a.id == "ulti" else atacante.ataque_actual
 	var bloquea := defensor.puede_bloquear(a)
-	if u and u.no_bloqueable:
+	# Ninguna ulti se puede bloquear, salvo la de Katana (agachado y bloqueando).
+	if es_ulti and not (u and u.ulti_bloqueable):
 		bloquea = false
 	if u and u.solo_bloqueo_bajo:
 		bloquea = bloquea and defensor.bloqueo_bajo
+	# Golpe cargado contra la guardia: el bloqueo tapa hasta 75 de daño; si pega
+	# más, la guardia se rompe y el resto entra igual. (Con los demás golpes el
+	# resto también entra, pero la guardia aguanta: ver recibir_bloqueo.)
+	if bloquea and a.id.ends_with("_cargada") and a.danio > Luchador.BLOQUEO_TAPA:
+		a = a.duplicate() as AttackData
+		a.danio -= Luchador.BLOQUEO_TAPA
+		a.hitstun = maxi(a.hitstun, 25)
+		bloquea = false
+		efectos.texto("¡GUARDIA ROTA!", punto + Vector2(0, -40), Color(1.0, 0.45, 0.3), 30, 45)
 	if bloquea:
 		var ab := a
 		if u and not u.chip_por_golpe.is_empty():
@@ -588,7 +613,15 @@ func _resolver_golpe_interno(atacante: Luchador, defensor: Luchador, a: AttackDa
 	var en_combo := defensor.estado == Luchador.Estado.HITSTUN
 	defensor.combo_recibido = defensor.combo_recibido + 1 if en_combo else 1
 	a = _escalar_combo(atacante, a, defensor.combo_recibido)
+	var vida_antes := defensor.vida
 	defensor.recibir_golpe(a, dir)
+	# Tizi en la ulti: sus golpes lo curan un 25% del daño que hacen.
+	if atacante.transformado() and atacante.datos.cura_por_golpe_transformado > 0.0:
+		var cura := (vida_antes - defensor.vida) * atacante.datos.cura_por_golpe_transformado
+		var antes := atacante.vida
+		atacante.vida = minf(atacante.datos.vida_maxima, atacante.vida + cura)
+		if atacante.vida > antes:
+			efectos.texto("+%d" % int(atacante.vida - antes), atacante.position + Vector2(0, -atacante.alto() - 40), Color(0.5, 1.0, 0.5), 22, 40)
 	if a.enchufa_frames > 0 and defensor.vida > 0.0 and atacante.ataque_actual:
 		atacante.empezar_enchufe(a.enchufa_frames)
 	if not es_ulti:
@@ -607,7 +640,10 @@ func _resolver_golpe_interno(atacante: Luchador, defensor: Luchador, a: AttackDa
 	if a.id.ends_with("_cargada"):
 		etiqueta = "¡CARGADO!"
 	efectos.texto(etiqueta, punto, Color(1.0, 0.9, 0.2), 34)
-	efectos.texto("-%d" % int(a.danio), defensor.position + Vector2(0, -200), Color.WHITE, 22, 45)
+	# En verde si viene con el extra del gas del Psico.
+	var col_dano := Color(0.45, 1.0, 0.35) if atacante.gas_frames > 0 else Color.WHITE
+	if a.danio > 0.0:
+		efectos.texto("-%d" % int(defensor.dano_real(a.danio)), defensor.position + Vector2(0, -200), col_dano, 22, 45)
 	if defensor.combo_recibido >= 2:
 		var c := combos[atacante.jugador - 1]
 		c.n = defensor.combo_recibido
@@ -645,6 +681,21 @@ const COMBO_BAJA_STUN := 0.18       # -18% de aturdimiento por golpe (mínimo 35
 const COMBO_SUBE_EMPUJE := 0.35     # +35% de empuje por golpe
 
 
+## Pollos de Ian: si de la misma tirada pega más de uno, el segundo que pega
+## hace +bonus_varios_golpes (uno solo tiene el extra).
+func _con_bonus_tirada(p: Proyectil) -> AttackData:
+	var a := p.ataque
+	if a.bonus_varios_golpes <= 0.0:
+		return a
+	var n: int = golpes_tirada.get(p.tirada, 0)
+	golpes_tirada[p.tirada] = n + 1
+	if n != 1:
+		return a
+	var b := a.duplicate() as AttackData
+	b.danio = roundf(a.danio * (1.0 + a.bonus_varios_golpes))
+	return b
+
+
 func _escalar_combo(atacante: Luchador, a: AttackData, n: int) -> AttackData:
 	if n <= 1:
 		return a
@@ -660,8 +711,10 @@ func _escalar_combo(atacante: Luchador, a: AttackData, n: int) -> AttackData:
 
 
 func lanzar_proyectil(l: Luchador, a: AttackData) -> void:
+	tirada_sig += 1
 	for i in maxi(1, a.proyectil_cantidad):
 		var p := Proyectil.new()
+		p.tirada = tirada_sig
 		p.dueno = l
 		p.ataque = a
 		p.dir = l.mirando

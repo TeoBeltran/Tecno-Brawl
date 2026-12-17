@@ -27,6 +27,8 @@ static func crear() -> CharacterData:
 	d.velocidad_ataque = 1.0      # ...pero pega rápido
 	d.fuerza_salto = 14.5         # salto bajo
 	d.saltos_extra = 0
+	d.cura_al_bloquear = 25.0
+	d.dialogo_combo = "Pierde Boca pierde la familia"  # al meter 3 golpes seguidos
 	d.escala_hurtbox = Vector2(1.5, 1.13)  # ancho y musculoso
 	d.color_p1 = Color(0.12, 0.2, 0.55)  # camiseta azul
 	d.color_p2 = Color(0.6, 0.22, 0.2)

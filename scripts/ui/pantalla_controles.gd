@@ -53,6 +53,8 @@ func _draw() -> void:
 	draw_line(Vector2(280, y), Vector2(1160, y), Color(0.6, 0.3, 1.0, 0.5), 2.0)
 	for i in FILAS.size():
 		var fila: Array = FILAS[i]
+		if fila[0] == "Ver hitboxes" and not Debug.ACTIVO:
+			continue
 		y += 33
 		if i % 2 == 0:
 			draw_rect(Rect2(280, y - 23, 880, 31), Color(1, 1, 1, 0.04))

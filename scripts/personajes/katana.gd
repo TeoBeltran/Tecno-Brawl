@@ -25,6 +25,7 @@ static func crear() -> CharacterData:
 	d.velocidad_ataque = 1.4
 	d.fuerza_salto = 16.5
 	d.saltos_extra = 1  # doble salto
+	d.dash_doble_toque = 11.0  # mini dash tocando dos veces ← o →
 	d.escala_hurtbox = Vector2(1.0, 1.13)
 	d.color_p1 = Color(0.12, 0.12, 0.14)
 	d.color_p2 = Color(0.7, 0.15, 0.15)
@@ -136,15 +137,17 @@ static func crear() -> CharacterData:
 	# "...¡de impuestos!" mientras la línea cruza toda la pantalla a la altura
 	# del pecho. Le pega esté donde esté; agachado lo esquiva.
 	_agregar(d, {
-		"id": "ulti", "nombre": "Corte de impuestos", "pose": "ulti",
+		"id": "ulti", "nombre": "Corte de impuestos", "pose": "ulti", "no_cancelable": true,
 		"dialogos": ["Corte..."], "dialogo_activo": "...¡de impuestos!", "anim": "ulti",
-		"danio": 300.0, "chip": 0.0, "nivel": AttackData.Nivel.ALTO,
+		"danio": 345.0, "danio_pct_vida_rival": 0.25,  # 25% de la vida máxima del rival
+		"chip": 0.0, "nivel": AttackData.Nivel.ALTO,
 		"startup": 90, "active": 20, "recovery": 30,
 		"hitstun": 45, "blockstun": 22, "hitstop": 16,
-		# Pega en toda la pantalla (de pie, agachado o saltando). Solo se salva
-		# el que está agachado Y bloqueando a la vez, y no le entra nada.
+		# Pega en toda la pantalla (de pie, agachado o saltando). Es la única ulti
+		# que se puede bloquear: agachado Y bloqueando a la vez (el bloqueo tapa
+		# 75 de daño, el resto entra igual).
 		"hitbox": Rect2(-1500, -420, 3000, 360), "empuje": 10.0, "lanza": 9.0,
-		"corte_pantalla": true, "temblor": true, "solo_bloqueo_bajo": true,
+		"corte_pantalla": true, "temblor": true, "solo_bloqueo_bajo": true, "ulti_bloqueable": true,
 	})
 	return d
 

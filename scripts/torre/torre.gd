@@ -16,6 +16,8 @@ extends RefCounted
 ##   vida: multiplica la vida del rival (opcional).
 ##   por: si el rival está reemplazando a otro personaje (se muestra "por X").
 ##   nota: texto que aparece en la torre cuando te toca ese piso (opcional).
+##   skin: qué skin del personaje usa (opcional; Franco 1 = FrancoB).
+##   desbloquea (en el capítulo): qué se desbloquea al completarlo.
 ## Un capítulo se desbloquea al completar el anterior. El progreso se guarda
 ## en la PC (user://progreso.cfg).
 
@@ -27,20 +29,24 @@ const CAPITULOS := [
 		"pisos": [
 			{"id": "gonza", "nivel": 0},
 			{"id": "franco", "nivel": 0},
+			{"id": "adrian", "nivel": 1},
 		],
 	},
 	{
 		"id": "office_park", "nombre": "Torre Office Park",
 		"fin_titulo": "¡TORRE COMPLETADA!",
 		"fin_texto": "Le ganaste a todos, %s.",
+		"desbloquea": "adrian",  # al terminarla, Doris queda jugable
 		"pisos": [
-			{"id": "ian", "nivel": 0},
 			{"id": "katana", "nivel": 0},
+			{"id": "ian", "nivel": 0},
+			{"id": "psico", "nivel": 0},
 			{"id": "tizi", "nivel": 1},
 			{"id": "fede", "nivel": 1},
 			{"id": "elias", "nivel": 1},
-			{"id": "franco", "nivel": 2},
+			{"id": "franco", "nivel": 1, "skin": 1},
 			{"id": "gonza", "nivel": 2},
+			{"id": "adrian", "nivel": 2, "vida": 2.0},  # jefe final: el doble de vida
 		],
 	},
 	{"id": "capitulo_3", "nombre": "", "pisos": [], "version": "1.0"},
@@ -82,12 +88,12 @@ static func es_jefe(i: int) -> bool:
 	return piso(i).get("jefe", false)
 
 
-static func crear_personaje(id: String) -> CharacterData:
+static func crear_personaje(id: String, skin := 0) -> CharacterData:
 	match id:
 		"gonza":
 			return PersonajeGonza.crear()
 		"franco":
-			return PersonajeFranco.crear()
+			return PersonajeFranco.crear(skin)
 		"elias":
 			return PersonajeElias.crear()
 		"ian":
@@ -108,7 +114,7 @@ static func crear_personaje(id: String) -> CharacterData:
 ## El rival del piso i del capítulo actual, ya con la vida del piso aplicada.
 static func crear_rival(i: int) -> CharacterData:
 	var p := piso(i)
-	var d := crear_personaje(p.id)
+	var d := crear_personaje(p.id, int(p.get("skin", 0)))
 	d.vida_maxima *= float(p.get("vida", 1.0))
 	return d
 
@@ -146,4 +152,4 @@ static func desbloqueado(i: int) -> bool:
 	var c: Dictionary = CAPITULOS[i]
 	if c.pisos.is_empty():
 		return false
-	return i == 0 or completado(CAPITULOS[i - 1].id)
+	return i == 0 or Debug.ACTIVO or completado(CAPITULOS[i - 1].id)

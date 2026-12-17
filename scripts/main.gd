@@ -25,6 +25,7 @@ var subtitulo: Label
 
 func _ready() -> void:
 	_armar_transicion()
+	Opciones.aplicar()  # sonido, volumen y pantalla completa guardados
 	Red.desconectado.connect(_al_desconectarse)
 	# Al abrir el juego el menú aparece directo, sin transición.
 	var menu := _nuevo_menu()
@@ -107,7 +108,14 @@ func _nuevo_menu() -> MenuPrincipal:
 	menu.jugar.connect(ir_a_seleccion)
 	menu.lan.connect(ir_a_menu_lan)
 	menu.torre.connect(ir_a_historia)
+	menu.opciones.connect(ir_a_opciones)
 	return menu
+
+
+func ir_a_opciones() -> void:
+	var m := MenuOpciones.new()
+	m.volver.connect(ir_al_menu)
+	_cambiar_a(m, "OPCIONES")
 
 
 func ir_al_menu() -> void:
@@ -230,6 +238,9 @@ func ir_a_pelea_torre() -> void:
 		torre_piso += 1
 		if torre_piso >= Torre.cantidad():
 			Torre.marcar_completado(Torre.capitulo().id)
+			var premio := String(Torre.capitulo().get("desbloquea", ""))
+			if premio != "":
+				Opciones.desbloquear(premio)
 			ir_a_torre("completada")
 		else:
 			ir_a_torre("subio"))

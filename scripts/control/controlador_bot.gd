@@ -265,7 +265,9 @@ func _decidir(r: Dictionary) -> void:
 
 	# Ulti con la barra llena.
 	var u := yo.datos.ataque("ulti")
-	if u and yo.medidor >= Luchador.MEDIDOR_MAX and rng.randf() < p.ulti and d <= _alcance(u) + CUERPO:
+	# Las ultis que no pegan (la transformación de Tizi) se usan a cualquier distancia.
+	var sin_golpe := u != null and (u.transforma or (not u.hitbox.has_area() and not u.es_proyectil))
+	if u and yo.medidor >= Luchador.MEDIDOR_MAX and rng.randf() < p.ulti and (sin_golpe or d <= _alcance(u) + CUERPO):
 		_poner([{"n": 1, "pres": ["ulti"]}, {"n": 20}])
 		return
 
