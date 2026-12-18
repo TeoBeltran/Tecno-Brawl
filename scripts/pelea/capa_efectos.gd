@@ -13,6 +13,9 @@ const BORRADO_DURA := 26
 var manchas: Array[Dictionary] = []
 var fogonazos: Array[Dictionary] = []
 const FOGONAZO_DURA := 12
+## Ventanas de conexión remota del TP de Gabi: {pos, vida}.
+var ventanas_tp: Array[Dictionary] = []
+const VENTANA_TP_DURA := 18
 var oscuridad := 0.0
 ## El mundo se ve al doble (Pelea.ZOOM); los textos crecen menos, para que entren.
 const ESCALA_TEXTO := 0.7
@@ -36,12 +39,13 @@ func tick() -> void:
 	for z in borrados:
 		z.vida -= 1
 	borrados = borrados.filter(func(z: Dictionary) -> bool: return z.vida > 0)
-	for lista: Array in [manchas, fogonazos]:
+	for lista: Array in [manchas, fogonazos, ventanas_tp]:
 		for m: Dictionary in lista:
 			m.vida -= 1
 	manchas = manchas.filter(func(m: Dictionary) -> bool: return m.vida > 0)
 	fogonazos = fogonazos.filter(func(m: Dictionary) -> bool: return m.vida > 0)
-	var apagado := pelea.luchadores.any(func(l: Luchador) -> bool: return l.relato_t > 0)
+	ventanas_tp = ventanas_tp.filter(func(m: Dictionary) -> bool: return m.vida > 0)
+	var apagado := pelea.luchadores.any(func(l: Luchador) -> bool: return l.relato_t > 0 and not l.ataque_actual.relato_con_luz)
 	oscuridad = move_toward(oscuridad, 1.0 if apagado else 0.0, 0.34 if apagado else 0.2)
 	for d in textos:
 		d.vida -= 1
@@ -62,6 +66,11 @@ func _draw() -> void:
 			_dibujar_servidor(l)
 	if oscuridad > 0.0:
 		_dibujar_apagon()
+	for f in fogonazos:
+		if f.luz:
+			_dibujar_fogonazo(f)
+	for v in ventanas_tp:
+		_dibujar_ventana_tp(v)
 	for l in pelea.luchadores:
 		if l.estado == Luchador.Estado.ATACANDO and l.ataque_actual and l.ataque_actual.zona_ancho > 0.0 and l.frame_estado <= l.f_startup:
 			_dibujar_zona(l, fuente)
@@ -118,7 +127,7 @@ func _draw() -> void:
 func _dibujar_apagon() -> void:
 	draw_rect(pelea.vista().grow(60.0), Color(0.01, 0.01, 0.03, oscuridad))
 	for l in pelea.luchadores:
-		if l.relato_t <= 0:
+		if l.relato_t <= 0 or l.ataque_actual.relato_con_luz:
 			continue
 		var tira: Array = l.datos.sprites.get("storytime", [])
 		if tira.size() >= 4:
@@ -136,6 +145,20 @@ func _dibujar_apagon() -> void:
 			_dibujar_ojos(l.rival, l)
 	for f in fogonazos:
 		_dibujar_fogonazo(f)
+
+
+## El TP de Gabi: una ventana en el lugar de donde se va y otra donde aparece.
+func manchas_tp(pos: Vector2) -> void:
+	ventanas_tp.append({"pos": pos, "vida": VENTANA_TP_DURA})
+
+
+func _dibujar_ventana_tp(v: Dictionary) -> void:
+	var q := float(v.vida) / VENTANA_TP_DURA
+	var t := Vector2(130.0, 205.0) * Vector2(1.0, minf(1.0, q * 1.6))
+	var r := Rect2(v.pos - Vector2(t.x / 2.0, 100.0 + t.y / 2.0), t)
+	draw_rect(r, Color(0.15, 0.5, 1.0, 0.35 * q))
+	draw_rect(Rect2(r.position, Vector2(t.x, minf(16.0, t.y))), Color(0.1, 0.35, 0.8, q))
+	draw_rect(r, Color(0.8, 0.92, 1.0, q), false, 3.0)
 
 
 func _dibujar_ojos(r: Luchador, narrador: Luchador) -> void:

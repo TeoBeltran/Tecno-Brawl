@@ -119,7 +119,7 @@ func stat_ataque() -> float:
 	for id: String in ids:
 		var a := ataque(id)
 		if a and a.danio > 0.0:
-			total += a.danio * (a.golpes if a.auto_fuego else 1)
+			total += a.danio * (a.golpes if a.auto_fuego or a.stat_suma_golpes else 1)
 			var sigue := ataque(a.encadena) if a.encadena != "" else null
 			if sigue:  # dash + lanzazos (Capitán Delphi)
 				total += sigue.danio * sigue.golpes
@@ -157,7 +157,9 @@ func stat_rango_especial() -> float:
 		var a := ataque(id)
 		if a == null:
 			continue
-		if a.es_proyectil:
+		if a.teletransporte:
+			alcance += Pelea.SEPARACION_MAX  # llega a cualquier lado
+		elif a.es_proyectil:
 			alcance += a.proyectil_alcance if a.proyectil_alcance > 0.0 else 560.0
 		else:
 			# Igual que en la pelea: si el dash espera a la preparación (caparazón,

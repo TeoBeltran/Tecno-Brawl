@@ -42,7 +42,7 @@ func _ready() -> void:
 	caja.add_child(titulo)
 
 	var sub := Label.new()
-	sub.text = "v 1.0.0"
+	sub.text = "Versión 1.2"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_font_size_override("font_size", 20)
 	sub.add_theme_color_override("font_color", Color(0.8, 0.7, 1.0))

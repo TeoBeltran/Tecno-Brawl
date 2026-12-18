@@ -582,6 +582,11 @@ func _tick_ataque() -> void:
 		rival.lentitud_frames = maxi(rival.lentitud_frames, a.ralentiza_frames)
 		rival.lentitud_factor = a.ralentiza_factor
 
+	if a.teletransporte and f == maxi(1, f_startup - a.tp_antes):
+		_teletransportar(a)
+		if ataque_actual != a:
+			return
+
 	if a.rollback_frames > 0:
 		if f == f_startup + 5:
 			golpe_disponible = false  # solo pega al salir
@@ -944,7 +949,7 @@ func _empezar_relato() -> void:
 	if rival and rival.en_suelo and rival.estado != Estado.KO and absf(rival.position.x - position.x) <= a.relato_alcance:
 		relato_t = 1
 		rival.atrapar()
-		Sonido.tocar("apagon")
+		Sonido.tocar("menu_abrir" if a.relato_con_luz else "apagon")
 	else:
 		# le erró: se queda filmando menos tiempo que cuando le sale
 		frame_estado += maxi(0, f_recovery - 34)
@@ -962,7 +967,10 @@ func _tick_relato() -> void:
 		return
 	for i in a.relato.size():
 		if relato_t == int(a.relato_dice[i]):
-			pelea.efectos.dialogo(self, String(a.relato[i].dialogos[0]), int(a.relato_en[i]) - relato_t - 8)
+			if a.relato_con_luz:
+				pelea.efectos.texto(String(a.relato[i].dialogos[0]), rival.position + Vector2(0, -rival.alto() - 5), Color(1.0, 0.3, 0.25), 32, int(a.relato_en[i]) - relato_t)
+			else:
+				pelea.efectos.dialogo(self, String(a.relato[i].dialogos[0]), int(a.relato_en[i]) - relato_t - 8)
 		if relato_t == int(a.relato_en[i]):
 			var ultimo: bool = i == a.relato.size() - 1
 			pelea.golpe_de_relato(self, a.relato[i], i, ultimo)
@@ -976,7 +984,32 @@ func _terminar_relato() -> void:
 	relato_t = 0
 	if rival.estado == Estado.HITSTUN or rival.estado == Estado.KO:
 		rival.derribar()
-	pelea.efectos.dialogo(self, ataque_actual.relato_remate, 75)
+	if ataque_actual.relato_remate != "":
+		pelea.efectos.dialogo(self, ataque_actual.relato_remate, 75)
+
+
+## "Bastión teamviewer": aparece detrás del rival, o lejos si va para atrás.
+func _teletransportar(a: AttackData) -> void:
+	var min_x := Pelea.LIMITE_IZQ + 30.0
+	var max_x := Pelea.LIMITE_DER - 30.0
+	var atras := inp.izquierda if mirando == 1 else inp.derecha
+	if rival == null:
+		return
+	if pelea:
+		pelea.efectos.manchas_tp(position)
+	Sonido.tocar("especial", 1.3)
+	if atras:
+		position.x = clampf(position.x - mirando * a.tp_escape, min_x, max_x)
+		frame_estado = f_startup + f_active  # sin golpe: pasa a la recuperación
+	else:
+		var lejos := (ancho_empuje() + rival.ancho_empuje()) / 2.0 + 8.0
+		var x := rival.position.x + mirando * lejos
+		if x < min_x or x > max_x:
+			x = rival.position.x - mirando * lejos  # contra la pared no hay lugar atrás
+		position.x = x
+		_mirar_al_rival()
+	if pelea:
+		pelea.efectos.manchas_tp(position)
 
 
 ## Queda quieto adentro del relato de Mateo. Una ulti (o algo que no se puede

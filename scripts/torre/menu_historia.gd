@@ -2,7 +2,7 @@ class_name MenuHistoria
 extends Control
 ## Modo Historia: los capítulos en fila. Los bloqueados se ven pero sin nombre
 ## (solo un candado). Se desbloquean en orden al completar el anterior; los que
-## todavía no existen dicen en qué versión llegan.
+## todavía no existen dicen "Próximamente".
 
 signal elegido(indice: int)
 signal volver
@@ -78,7 +78,7 @@ func _leer_input() -> void:
 func _texto_bloqueo(i: int) -> String:
 	var c: Dictionary = Torre.CAPITULOS[i]
 	if c.pisos.is_empty():
-		return "Disponible en la versión %s" % c.get("version", "1.0")
+		return "Próximamente"
 	return "Completá el capítulo anterior para desbloquearlo"
 
 

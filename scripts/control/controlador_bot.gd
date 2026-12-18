@@ -184,6 +184,8 @@ func _alcance(a: AttackData) -> float:
 		return 0.0
 	if a.es_proyectil or a.es_rayo or a.corte_pantalla or a.invoca != "":
 		return 2000.0  # (invoca: Lore de Adrian, que tira sobres)
+	if a.teletransporte:
+		return Pelea.SEPARACION_MAX
 	var al := a.hitbox.position.x + a.hitbox.size.x
 	if a.dash_velocidad != 0.0:
 		al += absf(a.dash_velocidad) * (a.startup + a.active) * 0.7

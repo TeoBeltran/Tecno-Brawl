@@ -13,6 +13,7 @@ const FONDOS := [
 	{"archivo": "res://background/escaleras.jpeg", "suelo": 640.0},
 	{"archivo": "res://background/implementaciones.jpeg", "suelo": 640.0},
 	{"archivo": "res://background/soporte.jpeg", "suelo": 640.0},
+	{"archivo": "res://background/fichador.png", "suelo": 655.0},
 ]
 ## La imagen se dibuja apenas más grande que la pantalla, para que no se vean los
 ## bordes cuando tiembla.

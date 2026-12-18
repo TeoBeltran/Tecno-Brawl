@@ -831,7 +831,7 @@ func borrar_zona(l: Luchador, a: AttackData) -> void:
 ## Un golpe del "Storytime" de Mateo: a oscuras, no se ve qué le pega.
 func golpe_de_relato(l: Luchador, a: AttackData, i: int, ultimo: bool) -> void:
 	l.golpes_dados += 1
-	efectos.fogonazos.append({"pos": l.rival.position + Vector2((i % 2) * 36.0 - 18.0, -115.0 + i * 12.0), "vida": CapaEfectos.FOGONAZO_DURA, "grande": ultimo})
+	efectos.fogonazos.append({"pos": l.rival.position + Vector2((i % 2) * 36.0 - 18.0, -115.0 + i * 12.0), "vida": CapaEfectos.FOGONAZO_DURA, "grande": ultimo, "luz": l.ataque_actual.relato_con_luz})
 	_resolver_golpe(l, l.rival, a, l.rival.position + Vector2(0, -150), l.mirando)
 	temblar(18 if ultimo else 8, 9.0 if ultimo else 6.0)
 

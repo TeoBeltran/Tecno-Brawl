@@ -233,6 +233,17 @@ var relato_en: Array = []
 ## Sus golpes no cuentan para la frase de los 3 golpes (dialogo_combo).
 @export var sin_dialogo_combo: bool = false
 
+@export_group("Gabi")
+## TP ("Bastión teamviewer"): aparece detrás del rival tp_antes frames antes de
+## pegar. Con la flecha para atrás apretada se va tp_escape px y no pega.
+@export var teletransporte: bool = false
+@export var tp_antes: int = 10
+@export var tp_escape: float = 280.0
+## Relato con la luz prendida: las frases salen como cartel rojo sobre el rival.
+@export var relato_con_luz: bool = false
+## La stat de Ataque cuenta todos los golpes del ataque, no uno solo.
+@export var stat_suma_golpes: bool = false
+
 @export_group("Bloqueo de ultis")
 ## No se puede bloquear: solo se esquiva (rayo de Franco, moto de Ian).
 @export var no_bloqueable: bool = false

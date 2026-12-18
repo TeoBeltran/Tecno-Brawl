@@ -7,10 +7,10 @@ extends RefCounted
 ##   id: nombre interno (se usa para guardar el progreso).
 ##   nombre: el que se muestra cuando está desbloqueado.
 ##   pisos: las peleas, en orden. Vacío = capítulo que todavía no existe
-##          (se muestra bloqueado hasta la "version").
+##          (se muestra bloqueado, "Próximamente").
 ##   fin_titulo / fin_texto: pantalla al completarlo (%s = tu personaje).
 ## Cada piso:
-##   id: personaje (gonza, franco, elias, ian, katana, tizi, fede, psico, delphi, increible, mateo, adrian).
+##   id: personaje (gonza, franco, elias, ian, katana, tizi, fede, psico, delphi, increible, mateo, gabriel, adrian).
 ##   nivel: dificultad interna de la CPU (0 Fácil, 1 Intermedio, 2 Difícil,
 ##          3 Jefe). No se muestra en ningún lado.
 ##   vida: multiplica la vida del rival (opcional).
@@ -36,22 +36,33 @@ const CAPITULOS := [
 	{
 		"id": "office_park", "nombre": "Torre Office Park",
 		"fin_titulo": "¡TORRE COMPLETADA!",
-		"fin_texto": "Le ganaste a todos, %s.",
+		"fin_texto": "Le ganaste a todos, %s. Se desbloqueó Pelea en Desarrollo.",
 		"desbloquea": "adrian",  # al terminarla, Doris queda jugable
 		"pisos": [
-			{"id": "katana", "nivel": 0, "fondo": "escaleras"},
+			{"id": "katana", "nivel": 0, "fondo": "afuera"},
 			{"id": "ian", "nivel": 0, "fondo": "escaleras"},
-			{"id": "psico", "nivel": 0, "fondo": "escaleras"},
-			{"id": "tizi", "nivel": 1, "fondo": "soporte"},
-			{"id": "fede", "nivel": 1, "fondo": "soporte"},
-			{"id": "elias", "nivel": 1, "fondo": "soporte"},
-			{"id": "franco", "nivel": 1, "skin": 1, "fondo": "soporte"},
-			{"id": "gonza", "nivel": 2, "fondo": "soporte"},
-			{"id": "adrian", "nivel": 2, "vida": 2.0, "fondo": "soporte"},  # jefe final: el doble de vida
+			{"id": "gabriel", "nivel": 0, "fondo": "escaleras"},
+			{"id": "psico", "nivel": 0, "fondo": "fichador"},
+			{"id": "tizi", "nivel": 1, "fondo": "fichador"},
+			{"id": "fede", "nivel": 1, "fondo": "fichador"},
+			{"id": "elias", "nivel": 2, "fondo": "soporte"},
+			{"id": "franco", "nivel": 2, "skin": 1, "fondo": "soporte"},
+			{"id": "gonza", "nivel": 2, "vida": 2.0, "jefe": true, "fondo": "soporte"},  # jefe final: el doble de vida
 		],
 	},
-	{"id": "capitulo_3", "nombre": "", "pisos": [], "version": "1.0"},
-	{"id": "capitulo_4", "nombre": "", "pisos": [], "version": "1.0"},
+	{
+		"id": "desarrollo", "nombre": "Pelea en Desarrollo",
+		"fin_titulo": "¡TORRE COMPLETADA!",
+		"fin_texto": "Le ganaste a todos, %s.",
+		"pisos": [  # sin "fondo": sale uno al azar
+			{"id": "adrian", "nivel": 1, "fondo": "afuera"},
+			{"id": "elias", "nivel": 1},
+			{"id": "delphi", "nivel": 1},
+			{"id": "mateo", "nivel": 2},
+			{"id": "increible", "nivel": 2, "vida": 2.0, "jefe": true},
+		],
+	},
+	{"id": "capitulo_4", "nombre": "", "pisos": []},
 ]
 
 const ARCHIVO := "user://progreso.cfg"
@@ -84,7 +95,7 @@ static func es_ultimo(i: int) -> bool:
 	return i == cantidad() - 1
 
 
-## Un piso marcado como jefe (opcional; hoy ninguno lo usa).
+## Un piso marcado como jefe ("jefe": true): la torre dice "JEFE FINAL".
 static func es_jefe(i: int) -> bool:
 	return piso(i).get("jefe", false)
 
@@ -113,6 +124,8 @@ static func crear_personaje(id: String, skin := 0) -> CharacterData:
 			return PersonajeIncreible.crear()
 		"mateo":
 			return PersonajeMateo.crear()
+		"gabriel":
+			return PersonajeGabi.crear()  # todavía no se elige: solo rival en la historia
 		"adrian":
 			return PersonajeAdrian.crear()  # jefe final, no se elige
 	return PersonajeGenerico.crear()
