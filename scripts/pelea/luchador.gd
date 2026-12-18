@@ -107,6 +107,13 @@ var alterna_i := 0
 var relato_t := 0
 var derribado_frames := 0
 const DERRIBADO_DURA := 60
+## Ulti de Gabi: frames del relato en que llega la moto sola, se sube y arranca; a
+## qué distancia del rival queda al chocar la caja, y si la chocó (para el dibujo).
+const MOTO_LLEGA := 86
+const MOTO_SUBE := 104
+const MOTO_ARRANCA := 118
+const MOTO_CHOCA_A := 165.0
+var moto_choco := false
 var _perdidas: Array = []
 var _frame_vida := 0
 var _vida_antes := 0.0
@@ -181,6 +188,7 @@ func reiniciar(x: float, mirar: int) -> void:
 	alterna_i = 0
 	relato_t = 0
 	derribado_frames = 0
+	moto_choco = false
 	queue_redraw()
 
 
@@ -499,9 +507,9 @@ func _iniciar_ataque(a: AttackData) -> void:
 	bloqueos_seguidos = 0
 	armadura_restante = a.armadura
 	agarre_frames = 0
-	agarre_hecho = false
 	mezcla_paso = 0
 	relato_t = 0
+	moto_choco = false
 	if a.zona_ancho > 0.0 and rival:
 		zona_x = rival.position.x
 	if a.ralentiza_al_usar and rival:
@@ -946,6 +954,7 @@ func _tick_mezcla() -> void:
 ## corta la luz. Si está lejos o en el aire, zafó.
 func _empezar_relato() -> void:
 	var a := ataque_actual
+	moto_choco = false
 	if rival and rival.en_suelo and rival.estado != Estado.KO and absf(rival.position.x - position.x) <= a.relato_alcance:
 		relato_t = 1
 		rival.atrapar()
@@ -960,6 +969,8 @@ func _tick_relato() -> void:
 	frame_estado -= 1  # el ataque queda congelado mientras cuenta
 	vel.x = 0.0
 	relato_t += 1
+	if a.relato_con_luz and relato_t == MOTO_LLEGA:
+		Sonido.tocar("motor")
 	if rival.estado == Estado.HITSTUN:
 		rival.vel.x = 0.0
 		rival.stun = rival.frame_estado + 6
@@ -975,13 +986,18 @@ func _tick_relato() -> void:
 			var ultimo: bool = i == a.relato.size() - 1
 			pelea.golpe_de_relato(self, a.relato[i], i, ultimo)
 			if ultimo or rival.estado == Estado.KO:
-				_terminar_relato()
+				_terminar_relato(ultimo)
 				return
 
 
 ## Vuelve la luz: el rival quedó tirado abajo del servidor y él sigue filmando.
-func _terminar_relato() -> void:
+func _terminar_relato(completo: bool) -> void:
 	relato_t = 0
+	if completo and ataque_actual.relato_con_luz:
+		# Gabi quedó arriba de la moto, al lado de la caja rota.
+		moto_choco = true
+		if absf(rival.position.x - position.x) > MOTO_CHOCA_A:
+			position.x = rival.position.x - mirando * MOTO_CHOCA_A
 	if rival.estado == Estado.HITSTUN or rival.estado == Estado.KO:
 		rival.derribar()
 	if ataque_actual.relato_remate != "":
@@ -1266,7 +1282,7 @@ func hurtboxes() -> Array[Rect2]:
 		locales = [ataque_actual.hurtbox_ataque]
 	if estado == Estado.ATACANDO and ataque_actual and not ataque_actual.es_proyectil and frame_estado > f_startup:
 		var h := ataque_golpe().hitbox
-		if h.has_area() and not ataque_actual.corte_pantalla and not ataque_actual.auto_fuego and ataque_actual.relato.is_empty():
+		if h.has_area() and not ataque_actual.corte_pantalla and not ataque_actual.auto_fuego and not ataque_actual.perros and ataque_actual.relato.is_empty():
 			locales.append(Rect2(h.position.x, h.position.y + 4, h.size.x * 0.8, maxf(h.size.y - 8, 6)))
 	for c in locales:
 		res.append(a_mundo(c))
@@ -1309,7 +1325,7 @@ func _draw() -> void:
 		var pulso := 0.5 + 0.5 * sin(frame_estado * 0.5)
 		var col_aura := Color(1.0, 0.85, 0.2, 0.25 + 0.2 * pulso) if lista else Color(1, 1, 1, 0.12 + 0.08 * pulso)
 		draw_circle(Vector2(0, -90), 70.0 + pulso * 8.0, col_aura)
-	if estado == Estado.ATACANDO and ataque_actual and ataque_actual.id == "ulti":
+	if estado == Estado.ATACANDO and ataque_actual and ataque_actual.id == "ulti" and not moto_choco and not (ataque_actual.relato_con_luz and relato_t >= MOTO_LLEGA):
 		draw_circle(Vector2(0, -90), 85.0, Color(1.0, 0.9, 0.3, 0.25))
 	if transformado():
 		_dibujar_aura_dorada()
@@ -1369,6 +1385,8 @@ func _dibujar_extras() -> void:
 		draw_circle(Vector2.ZERO, hb.size.x * 0.55 * (0.6 + t * 0.4), Color(1, 1, 1, 0.35 * (1.0 - t * 0.5)))
 		draw_circle(Vector2.ZERO, hb.size.x * 0.25, Color(1, 1, 1, 0.85 * (1.0 - t * 0.6)))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if estado == Estado.ATACANDO and ataque_actual and ataque_actual.perros:
+		_dibujar_perros()
 	# Flash de la selfie (agarre de Mateo).
 	if estado == Estado.ATACANDO and ataque_actual and ataque_actual.agarre_flash > 0 and agarre_frames > 0 and agarre_frames <= ataque_actual.agarre_flash:
 		var q := float(agarre_frames) / ataque_actual.agarre_flash
@@ -1422,6 +1440,9 @@ func _dibujar_sprite() -> void:
 	if estado == Estado.ATACANDO and ataque_actual and ataque_actual.auto_fuego:
 		_dibujar_auto()
 		return
+	if _dibujar_moto_de_gabi():
+		return
+	var apoyo := _dibujar_apoyo()  # la caja o la balanza de Gabi, detrás del que está arriba
 	var espejar := false  # dibujar de espaldas (moonwalk)
 	var anim := "idle"
 	var idx := int(frame_estado / 10.0) % 4
@@ -1475,6 +1496,9 @@ func _dibujar_sprite() -> void:
 			anim = _anim_de_ataque()
 			idx = _frame_ataque(anim)
 			var at := ataque_actual
+			if at and at.teletransporte and frame_estado < f_startup - at.tp_antes and datos.sprites.has("notebook"):
+				anim = "notebook"  # se conecta antes del TP
+				idx = 0 if frame_estado < (f_startup - at.tp_antes) * 0.6 else 1
 			if at and at.anim_activo != "" and en_activo():
 				espejar = at.anim_activo_de_espaldas
 			if at and at.anim_activo != "":
@@ -1508,6 +1532,9 @@ func _dibujar_sprite() -> void:
 	if derribado_frames > 0 and estado == Estado.HITSTUN:
 		anim = "ko"
 		idx = 3
+	if apoyo.y < -60.0:  # acostado en la cinta de la caja
+		anim = "ko"
+		idx = 3
 	if lentitud_frames > 0:
 		tinte = Color(0.75, 0.6, 1.0)
 	if invertido_frames > 0:  # drogado: cambia de color todo el tiempo
@@ -1518,9 +1545,136 @@ func _dibujar_sprite() -> void:
 	if tex == null:
 		return
 	var e := datos.sprite_escala * float(datos.escala_anim.get(anim, 1.0))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(-e if espejar else e, e))
+	draw_set_transform(apoyo, 0.0, Vector2(-e if espejar else e, e))
 	draw_texture(tex, -datos.sprite_pies, tinte)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_dibujar_encima(apoyo)
+
+
+## Tira de "sprites" de quien sea, apoyada en el piso, con su propio tamaño.
+func _dibujar_tira(d: CharacterData, nombre: String, i: int, pos: Vector2, ancla: Vector2, tinte := Color.WHITE, k := 1.0) -> void:
+	var lista: Array = d.sprites.get(nombre, [])
+	if lista.is_empty():
+		return
+	var e := d.sprite_escala * k
+	draw_set_transform(pos, 0.0, Vector2(e, e))
+	draw_texture(lista[i % lista.size()] as Texture2D, -ancla, tinte)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+const ANCLA_MOTO := Vector2(355, 380)    # el que maneja queda en x 0
+const ANCLA_CAJA := Vector2(350, 395)
+const ANCLA_SUELTO := Vector2(280, 380)  # balanza y perros
+
+## Gabi arriba de la moto (final de la ulti y victoria). Devuelve true si ya lo
+## dibujó entero; si la moto está sola, la dibuja atrás y él sale como siempre.
+func _dibujar_moto_de_gabi() -> bool:
+	if not datos.sprites.has("moto"):
+		return false
+	if estado == Estado.QUIETO and festejando:
+		if frames_festejo < 72:
+			return false
+		var llega := clampf((frames_festejo - 72) / 22.0, 0.0, 1.0)
+		if llega < 1.0:
+			_dibujar_tira(datos, "moto", 3, Vector2(-420.0 * pow(1.0 - llega, 2.0), 0), ANCLA_MOTO)
+			return false
+		_dibujar_tira(datos, "moto", 2, Vector2.ZERO, ANCLA_MOTO)
+		_dibujar_tira(datos, "perros_quietos", 2 + int(frames_festejo / 10.0) % 2, Vector2(185, 4), ANCLA_SUELTO)
+		return true
+	if estado != Estado.ATACANDO or ataque_actual == null or not ataque_actual.relato_con_luz:
+		return false
+	var tinte := Color(1.0, 0.45, 0.45) if flash > 0 and flash % 2 == 0 else Color.WHITE
+	if relato_t >= MOTO_LLEGA:
+		if relato_t < MOTO_SUBE:
+			var q := 1.0 - float(relato_t - MOTO_LLEGA) / (MOTO_SUBE - MOTO_LLEGA)
+			_dibujar_tira(datos, "moto", 3, Vector2(-420.0 * q * q, 0), ANCLA_MOTO)
+			return false
+		if relato_t < MOTO_ARRANCA:
+			_dibujar_tira(datos, "moto", 0, Vector2((relato_t % 4) / 2.0, 0), ANCLA_MOTO, tinte)
+			return true
+		var fin := float(ataque_actual.relato_en.back())
+		var r := clampf((relato_t - MOTO_ARRANCA) / maxf(1.0, fin - MOTO_ARRANCA), 0.0, 1.0)
+		var hasta := maxf(0.0, absf(rival.position.x - position.x) - MOTO_CHOCA_A)
+		# toma carrera para atrás y sale en una rueda
+		_dibujar_tira(datos, "moto", 0 if r < 0.35 else 1, Vector2(-190.0 * sin(minf(r, 0.5) * PI) * (1.0 if r < 0.5 else 1.0 - pow((r - 0.5) * 2.0, 2.0)) + hasta * r * r, 0), ANCLA_MOTO, tinte)
+		return true
+	if moto_choco and frame_estado > f_startup:
+		var t := frame_estado - f_startup - f_active
+		if t < f_recovery - 18:
+			_dibujar_tira(datos, "moto", 1 if t < 12 else 2, Vector2.ZERO, ANCLA_MOTO, tinte)
+			return true
+		_dibujar_tira(datos, "moto", 3, Vector2(-30, 0), ANCLA_MOTO, Color(1, 1, 1, clampf((f_recovery - t) / 18.0, 0.0, 1.0)))
+	return false
+
+
+## Si Gabi lo tiene en la caja o en la balanza, la dibuja y devuelve cuánto hay que
+## subir el dibujo para que quede arriba.
+func _dibujar_apoyo() -> Vector2:
+	if rival == null or not rival.datos or not rival.datos.sprites.has("caja"):
+		return Vector2.ZERO
+	var a := rival.ataque_actual if rival.estado == Estado.ATACANDO else null
+	if derribado_frames > 0:
+		_dibujar_tira(rival.datos, "caja", 2, Vector2(0, 2), ANCLA_CAJA, Color(1, 1, 1, clampf(derribado_frames / 10.0, 0.0, 1.0)))
+		return Vector2.ZERO
+	if a and a.relato_con_luz and rival.relato_t > 0:
+		var t := rival.relato_t
+		var trabada := t >= int(a.relato_dice.back())
+		var cae := maxf(0.0, 9.0 - t) * 30.0
+		var tiembla := sin(t * 2.5) * 2.0 if trabada else 0.0
+		_dibujar_tira(rival.datos, "caja", 1 if trabada else 0, Vector2(tiembla, 2.0 - cae), ANCLA_CAJA)
+		if estado == Estado.HITSTUN and t >= 9:  # la cinta lo va llevando hacia el lector
+			return Vector2(lerpf(-70.0, 5.0, clampf(t / float(a.relato_en[2]), 0.0, 1.0)) + tiembla, -72.0)
+	elif a and a.balanza and rival.agarre_frames > 0:
+		_dibujar_tira(rival.datos, "balanza", 0, Vector2(0, 4), ANCLA_SUELTO)
+		return Vector2(0, -36.0)
+	return Vector2.ZERO
+
+
+## Lo de Gabi que va por encima del que está en la caja o la balanza.
+func _dibujar_encima(apoyo: Vector2) -> void:
+	if rival == null or not rival.datos or not rival.datos.sprites.has("caja"):
+		return
+	var a := rival.ataque_actual if rival.estado == Estado.ATACANDO else null
+	if apoyo.y < -60.0 and a:
+		for en: int in a.relato_en.slice(0, 3):  # el láser del lector en cada ¡BIP!
+			var pasaron := rival.relato_t - en
+			if pasaron >= -2 and pasaron < 10:
+				draw_rect(Rect2(-95.0 + pasaron * 16.0, -135, 5, 68), Color(1.0, 0.1, 0.1, 0.9))
+				draw_rect(Rect2(-101.0 + pasaron * 16.0, -135, 17, 68), Color(1.0, 0.2, 0.2, 0.3))
+	elif apoyo.y < 0.0 and rival.agarre_frames <= 12:  # la etiqueta del precio en la frente
+		var frente := Vector2(2, apoyo.y - alto() + 14.0)
+		draw_rect(Rect2(frente - Vector2(13, 8), Vector2(26, 16)), Color(0.1, 0.1, 0.12))
+		draw_rect(Rect2(frente - Vector2(11, 6), Vector2(22, 12)), Color.WHITE)
+		for i in 5:
+			draw_rect(Rect2(frente + Vector2(-8 + i * 4, -4), Vector2(2, 8)), Color(0.1, 0.1, 0.12))
+	var edad := DERRIBADO_DURA - derribado_frames
+	if derribado_frames > 0 and edad < 34:  # vuelan las monedas y los tickets
+		var q := edad / 34.0
+		for i in 2:
+			_dibujar_tira(rival.datos, "explosion", i, Vector2((i * 2 - 1) * 35.0 * q, -120.0 - 70.0 * sin(q * PI * 0.8) + 60.0 * q * q), Vector2(350, 200), Color(1, 1, 1, clampf((1.0 - q) * 2.5, 0.0, 1.0)), 0.45 + 1.0 * sqrt(q))
+
+
+## Los dos perros del paseo, con las correas desde las manos de Gabi.
+func _dibujar_perros() -> void:
+	var f := frame_estado
+	var x := lerpf(75.0, 138.0, clampf(float(f) / maxf(1.0, f_startup), 0.0, 1.0))
+	var tira := "perros"
+	var i := int(f / 3.0) % 4
+	var collares := [Vector2(7, -31), Vector2(53, -33)]
+	if f > f_startup + f_active:
+		tira = "perros_quietos"
+		i = 2 + int(f / 6.0) % 2
+		collares = [Vector2(-15, -40), Vector2(48, -40)]
+	elif golpes_dados > 0 and frames_desde_golpe < 8:
+		tira = "perros_quietos"
+		i = int(frames_desde_golpe / 4.0) % 2
+		collares = [Vector2(10, -40), Vector2(52, -44)]
+	var mano := Vector2(58, -128)
+	for c: Vector2 in collares:
+		var hasta := c + Vector2(x, 0)
+		var medio := (mano + hasta) / 2.0 + Vector2(0, 8)
+		draw_polyline(PackedVector2Array([mano, mano.lerp(medio, 0.5) + Vector2(0, 2), medio, medio.lerp(hasta, 0.5), hasta]), Color(0.45, 0.08, 0.08), 2.5)
+	_dibujar_tira(datos, tira, i, Vector2(x, 0), ANCLA_SUELTO)
 
 
 ## Escupefuego de Mateo: el auto entra de culo desde atrás, acelera y larga la
@@ -1586,7 +1740,7 @@ func _frame_ataque(anim: String) -> int:
 	# 3 = lo empuja.
 	if a.agarre_espera > 0:
 		if agarre_frames > 0:
-			return 2 if agarre_frames <= maxi(a.agarre_ventana, a.agarre_flash) else 1
+			return 2 if agarre_frames <= maxi(a.agarre_ventana, maxi(a.agarre_flash, 14 if a.balanza else 0)) else 1
 		if agarre_hecho:
 			return 3
 		return 0 if f <= fin_activo else 1

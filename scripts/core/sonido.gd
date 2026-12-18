@@ -31,6 +31,8 @@ const SONIDOS := {
 	"llamarada": [P + "llamarada.wav"],
 	"apagon": [P + "apagon.wav"],
 	"derrumbe": [P + "derrumbe.wav"],
+	"bip": [P + "bip.wav"],
+	"ladridos": [P + "ladridos.wav"],
 	"vinilo": [P + "vinilo.wav"],
 	"bola_disco": [P + "bola_disco.wav"],
 	"gallina": [P + "gallina.wav"],

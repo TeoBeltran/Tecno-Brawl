@@ -134,6 +134,7 @@ func _armar_slots() -> void:
 		"elias": PersonajeElias.crear(), "ian": PersonajeIan.crear(),
 		"katana": PersonajeKatana.crear(), "tizi": PersonajeTizi.crear(), "fede": PersonajeFede.crear(),
 		"psico": PersonajePsico.crear(), "mateo": PersonajeMateo.crear(),
+		"gabriel": PersonajeGabi.crear(),
 	}
 	var n_relleno := 0
 	for e: Dictionary in EQUIPO:
@@ -151,9 +152,6 @@ func _armar_slots() -> void:
 		if s.icono == null:
 			n_relleno += 1
 			s.icono = _relleno(n_relleno)
-		if e.id == "gabriel":  # se ve pero todavía no se puede elegir
-			s.nombre = e.nombre
-			s.vista = PersonajeGabi.crear()
 		slots.append(s)
 	# Fila 2: Aleatorio (elige uno de los jugables al azar) y los futuros.
 	slots.append({
@@ -263,13 +261,13 @@ func _actualizar_previews() -> void:
 	_actualizar_bot()
 	var s := slots[cursor]
 	var d: CharacterData = _datos(cursor, skin_p1)
-	preview_p1.datos = d if (d and s.libre) else s.get("vista", datos_silueta)
+	preview_p1.datos = d if (d and s.libre) else datos_silueta
 	if s.get("aleatorio", false):
 		preview_p1.datos = slots[_jugables()[0]].datos  # después gira (ver _physics_process)
 	preview_p1.frame_estado = 0
 	var sb := slots[cursor_bot]
 	var db: CharacterData = _datos(cursor_bot, skin_bot)
-	preview_bot.datos = db if (db and sb.libre) else sb.get("vista", datos_silueta)
+	preview_bot.datos = db if (db and sb.libre) else datos_silueta
 	if sb.get("aleatorio", false):
 		preview_bot.datos = slots[_jugables()[0]].datos
 	preview_bot.frame_estado = 0
@@ -513,7 +511,7 @@ func _actualizar_preview(j: int) -> void:
 	var s := slots[cursor if j == 1 else cursor_bot]
 	var d: CharacterData = s.datos
 	var v := _vista(j)
-	v.datos = d if (d and s.libre) else s.get("vista", datos_silueta)
+	v.datos = d if (d and s.libre) else datos_silueta
 	if s.get("aleatorio", false):
 		v.datos = slots[_jugables()[0]].datos
 	v.frame_estado = 0

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cohx7oqt4lhwx"
-path="res://.godot/imported/fichador.png-02a2afcb33ff98b3597f9b8392108a3c.ctex"
+uid="uid://xa32au54awyk"
+path="res://.godot/imported/Gabi4.jpeg-75f946af591d13d99a5192f5a973f21c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://background/fichador.png"
-dest_files=["res://.godot/imported/fichador.png-02a2afcb33ff98b3597f9b8392108a3c.ctex"]
+source_file="res://personajes/Gabi/Gabi4.jpeg"
+dest_files=["res://.godot/imported/Gabi4.jpeg-75f946af591d13d99a5192f5a973f21c.ctex"]
 
 [params]
 

@@ -241,6 +241,11 @@ var relato_en: Array = []
 @export var tp_escape: float = 280.0
 ## Relato con la luz prendida: las frases salen como cartel rojo sobre el rival.
 @export var relato_con_luz: bool = false
+## Paseo de perros: la hitbox son los dos perros, que van adelante con la correa
+## (no cuentan como parte del cuerpo).
+@export var perros: bool = false
+## Agarre de la balanza: mientras lo retiene, el rival está arriba de la balanza.
+@export var balanza: bool = false
 ## La stat de Ataque cuenta todos los golpes del ataque, no uno solo.
 @export var stat_suma_golpes: bool = false
 

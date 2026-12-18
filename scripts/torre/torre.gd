@@ -125,7 +125,7 @@ static func crear_personaje(id: String, skin := 0) -> CharacterData:
 		"mateo":
 			return PersonajeMateo.crear()
 		"gabriel":
-			return PersonajeGabi.crear()  # todavía no se elige: solo rival en la historia
+			return PersonajeGabi.crear()
 		"adrian":
 			return PersonajeAdrian.crear()  # jefe final, no se elige
 	return PersonajeGenerico.crear()
