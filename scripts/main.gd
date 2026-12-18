@@ -231,6 +231,7 @@ func ir_a_pelea_torre() -> void:
 	pelea.datos_p2 = rival
 	pelea.dificultad = Torre.nivel(torre_piso)
 	pelea.modo_torre = true
+	pelea.fondo = Torre.fondo(torre_piso)
 	pelea.torre_terminada.connect(func(gano: bool) -> void:
 		if not gano:
 			ir_a_torre("perdio", rival.nombre)

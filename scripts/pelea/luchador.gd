@@ -94,6 +94,22 @@ var contra_frames := 0
 ## Apretó bloqueo recién (no cuenta tenerlo apretado de antes).
 var bloqueo_recien := false
 var _bloqueo_antes := false
+## Mr. Increíble: centro de la zona de la ulti, frames que le quedan al mordisco
+## del bloqueo, daños recibidos hace poco ([frame, cuánto], para el rollback) y
+## desde qué frame de la pelea puede volver a decir dialogo_golpe.
+var zona_x := 0.0
+var mordisco_frames := 0
+const MORDISCO_DURA := 18
+var proximo_dialogo_golpe := 0
+## Mateo: cuál toca ahora en el especial que alterna, frame del relato de la ulti
+## (0 = no está contando) y frames que le quedan tirado abajo del servidor.
+var alterna_i := 0
+var relato_t := 0
+var derribado_frames := 0
+const DERRIBADO_DURA := 60
+var _perdidas: Array = []
+var _frame_vida := 0
+var _vida_antes := 0.0
 ## Golpes de este ataque que ya tocaron al rival (pegaron o los bloqueó), y
 ## cuántos seguidos le bloquearon (para el bloqueo de las ultis).
 var golpes_dados := 0
@@ -158,6 +174,22 @@ func reiniciar(x: float, mirar: int) -> void:
 	contra_frames = 0
 	bloqueo_recien = false
 	_bloqueo_antes = false
+	mordisco_frames = 0
+	_perdidas.clear()
+	_vida_antes = vida
+	proximo_dialogo_golpe = 0
+	alterna_i = 0
+	relato_t = 0
+	derribado_frames = 0
+	queue_redraw()
+
+
+## Entrada al combate: la Pelea lo lleva caminando hasta su lugar.
+func entrar_caminando(x: float, llego: bool) -> void:
+	position.x = x
+	vel.x = 0.0 if llego else float(mirando)  # solo para que camine hacia adelante
+	_cambiar(Estado.QUIETO if llego else Estado.CAMINANDO)
+	frame_estado += 1
 	queue_redraw()
 
 
@@ -220,6 +252,11 @@ func tick() -> void:
 	if gas_frames > 0:
 		_tick_gas()
 	_frames_toque += 1
+	_anotar_perdida()
+	if mordisco_frames > 0:
+		mordisco_frames -= 1
+	if derribado_frames > 0:
+		derribado_frames -= 1
 	if invertido_frames > 0:
 		invertido_frames -= 1
 	if contra_frames > 0:
@@ -464,6 +501,9 @@ func _iniciar_ataque(a: AttackData) -> void:
 	agarre_frames = 0
 	agarre_hecho = false
 	mezcla_paso = 0
+	relato_t = 0
+	if a.zona_ancho > 0.0 and rival:
+		zona_x = rival.position.x
 	if a.ralentiza_al_usar and rival:
 		rival.aplicar_lentitud(a.ralentiza_frames, a.ralentiza_factor)
 	sumar_medidor(a.medidor_al_usar * MEDIDOR_POR_USAR)
@@ -474,7 +514,10 @@ func _iniciar_ataque(a: AttackData) -> void:
 	_sonido_al_lanzar(a)
 	if not a.dialogos.is_empty() and pelea and not a.dialogo_al_activar:
 		var extra := 45 if a.id == "ulti" else 0  # la ulti congela la pantalla
-		pelea.efectos.dialogo(self, String(a.dialogos.pick_random()), 80 + extra)
+		var frase := String(a.dialogos.pick_random())
+		if a.dialogo_segun_lado:
+			frase = String(a.dialogos[0 if mirando < 0 else 1])
+		pelea.efectos.dialogo(self, frase, 80 + extra)
 	_cambiar(Estado.ATACANDO, true)
 
 
@@ -483,7 +526,7 @@ func _iniciar_ataque(a: AttackData) -> void:
 func _sonido_al_lanzar(a: AttackData) -> void:
 	if a.sonido != "":
 		Sonido.tocar(a.sonido)
-	elif a.id == "ulti" or (a.es_proyectil and a.mezcla.is_empty()):
+	elif a.id == "ulti" or (a.es_proyectil and a.mezcla.is_empty() and a.join.is_empty()):
 		return
 	elif a.id.begins_with("especial"):
 		Sonido.tocar("especial")
@@ -517,6 +560,9 @@ func _tick_ataque() -> void:
 	if mezcla_paso > 0:
 		_tick_mezcla()
 		return
+	if relato_t > 0:
+		_tick_relato()
+		return
 	var f := frame_estado
 	# "¡Por Delphi!": terminó el dash (o pegó) y salen enseguida los lanzazos.
 	if a.encadena != "" and f > f_startup + f_active:
@@ -535,6 +581,15 @@ func _tick_ataque() -> void:
 	if a.ralentiza_al_usar and rival and f <= f_startup + f_active:
 		rival.lentitud_frames = maxi(rival.lentitud_frames, a.ralentiza_frames)
 		rival.lentitud_factor = a.ralentiza_factor
+
+	if a.rollback_frames > 0:
+		if f == f_startup + 5:
+			golpe_disponible = false  # solo pega al salir
+		if f == f_startup + f_active + maxi(1, roundi(f_recovery * 0.35)):
+			_hacer_rollback(a)
+
+	if f == f_startup + 1 and a.zona_ancho > 0.0 and pelea:
+		pelea.borrar_zona(self, a)
 
 	if f == f_startup + 1 and a.transforma:
 		transformar()
@@ -566,9 +621,18 @@ func _tick_ataque() -> void:
 				pelea.lanzar_proyectil(self, a.mezcla[0])  # el vinilo
 				mezcla_paso = 1
 				mezcla_t = 0
+		elif not a.join.is_empty():
+			if pelea:
+				pelea.lanzar_join(self, a)
+		elif not a.relato.is_empty():
+			_empezar_relato()
 		elif a.es_proyectil:
 			if pelea:
-				pelea.lanzar_proyectil(self, a)
+				if a.alterna.is_empty():
+					pelea.lanzar_proyectil(self, a)
+				else:
+					pelea.lanzar_proyectil(self, a.alterna[alterna_i % a.alterna.size()])
+					alterna_i += 1
 		elif a.invoca != "":
 			if pelea:
 				pelea.invocar(self, a)
@@ -596,6 +660,9 @@ func _tick_ataque() -> void:
 		var ivv := maxi(1, a.intervalo_ventanas)
 		if kv % ivv == 0 and kv / ivv < a.ventanas.size():
 			pelea.lanzar_proyectil(self, a.ventanas[kv / ivv])
+
+	if a.auto_fuego and f == f_startup + 1:
+		Sonido.tocar("llamarada")
 
 	# Lanzazos: un silbido por cada uno (el primero suena al arrancar).
 	if a.anim_por_golpe and en_activo() and f > f_startup + 1 and (f - f_startup - 1) % maxi(1, a.intervalo_golpes) == 0:
@@ -751,6 +818,36 @@ func _dibujar_gas() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+## Guarda cuánta vida perdió en este frame (para el rollback).
+func _anotar_perdida() -> void:
+	_frame_vida += 1
+	if vida < _vida_antes:
+		_perdidas.append([_frame_vida, _vida_antes - vida])
+	_vida_antes = vida
+
+
+## Daño recibido en los últimos n frames.
+func perdida_reciente(n: int) -> float:
+	var total := 0.0
+	while not _perdidas.is_empty() and _frame_vida - int(_perdidas[0][0]) > n:
+		_perdidas.pop_front()
+	for x: Array in _perdidas:
+		total += float(x[1])
+	return total
+
+
+## "Hagamos un rollback": recupera el daño de los últimos segundos.
+func _hacer_rollback(a: AttackData) -> void:
+	var cura := minf(minf(perdida_reciente(a.rollback_frames), a.rollback_tope), datos.vida_maxima - vida)
+	_perdidas.clear()
+	Sonido.tocar("menu_elegir")
+	if cura <= 0.0:
+		return
+	vida += cura
+	if pelea:
+		pelea.efectos.texto("+%d" % int(cura), position + Vector2(0, -alto() - 40), Color(0.5, 1.0, 0.5), 30, 60)
+
+
 ## Corta el ataque y pasa a la recuperación (ulti de Elias bloqueada 2 veces).
 func cortar_ataque() -> void:
 	if estado != Estado.ATACANDO:
@@ -791,6 +888,8 @@ func _tick_agarre() -> void:
 	rival.vel = Vector2.ZERO
 	rival.stun = rival.frame_estado + 6
 	agarre_frames -= 1
+	if a.agarre_flash > 0 and agarre_frames == a.agarre_flash:
+		Sonido.tocar("camara")
 	if rival.bloqueo_recien and not agarre_intento:
 		agarre_intento = true  # un solo intento: si se apuró, lo perdió
 		if agarre_frames < a.agarre_ventana:
@@ -801,7 +900,8 @@ func _tick_agarre() -> void:
 			return
 	if agarre_frames == 0:
 		if pelea:
-			pelea.efectos.dialogo(self, String(a.sub_ataque.dialogos[0]), 80)
+			if not a.sub_ataque.dialogos.is_empty():
+				pelea.efectos.dialogo(self, String(a.sub_ataque.dialogos[0]), 80)
 			pelea.golpe_de_agarre(self, a.sub_ataque)
 		_soltar_agarre()
 
@@ -835,6 +935,77 @@ func _tick_mezcla() -> void:
 				mezcla_paso = 0
 				cooldowns[a.id] = a.cooldown
 				frame_estado = f_startup + f_active  # pasa a la recuperación
+
+
+## Ulti de Mateo: si el rival está en el piso y cerca, entra en la historia y se
+## corta la luz. Si está lejos o en el aire, zafó.
+func _empezar_relato() -> void:
+	var a := ataque_actual
+	if rival and rival.en_suelo and rival.estado != Estado.KO and absf(rival.position.x - position.x) <= a.relato_alcance:
+		relato_t = 1
+		rival.atrapar()
+		Sonido.tocar("apagon")
+	else:
+		# le erró: se queda filmando menos tiempo que cuando le sale
+		frame_estado += maxi(0, f_recovery - 34)
+
+
+func _tick_relato() -> void:
+	var a := ataque_actual
+	frame_estado -= 1  # el ataque queda congelado mientras cuenta
+	vel.x = 0.0
+	relato_t += 1
+	if rival.estado == Estado.HITSTUN:
+		rival.vel.x = 0.0
+		rival.stun = rival.frame_estado + 6
+	if pelea == null:
+		return
+	for i in a.relato.size():
+		if relato_t == int(a.relato_dice[i]):
+			pelea.efectos.dialogo(self, String(a.relato[i].dialogos[0]), int(a.relato_en[i]) - relato_t - 8)
+		if relato_t == int(a.relato_en[i]):
+			var ultimo: bool = i == a.relato.size() - 1
+			pelea.golpe_de_relato(self, a.relato[i], i, ultimo)
+			if ultimo or rival.estado == Estado.KO:
+				_terminar_relato()
+				return
+
+
+## Vuelve la luz: el rival quedó tirado abajo del servidor y él sigue filmando.
+func _terminar_relato() -> void:
+	relato_t = 0
+	if rival.estado == Estado.HITSTUN or rival.estado == Estado.KO:
+		rival.derribar()
+	pelea.efectos.dialogo(self, ataque_actual.relato_remate, 75)
+
+
+## Queda quieto adentro del relato de Mateo. Una ulti (o algo que no se puede
+## cancelar) sigue su curso igual.
+func atrapar() -> void:
+	if estado == Estado.ATACANDO and ataque_actual and (ataque_actual.id == "ulti" or ataque_actual.no_cancelable):
+		return
+	if estado == Estado.ATACANDO and ataque_actual and not ataque_actual.mezcla.is_empty() and cooldowns.get(ataque_actual.id, 0) <= 0:
+		cooldowns[ataque_actual.id] = ataque_actual.cooldown
+	mezcla_paso = 0
+	agarre_frames = 0
+	enchufe_frames = 0
+	dash_frames = 0
+	ataque_actual = null
+	golpe_disponible = false
+	boton_carga = ""
+	vel = Vector2.ZERO
+	stun = 6
+	_cambiar(Estado.HITSTUN, true)
+
+
+## Tirado en el piso, sin volar (vale también si lo noquearon).
+func derribar() -> void:
+	derribado_frames = DERRIBADO_DURA
+	vel = Vector2.ZERO
+	position.y = SUELO_Y
+	en_suelo = true
+	if estado == Estado.HITSTUN:
+		stun = frame_estado + DERRIBADO_DURA + 8
 
 
 ## Fin del enchufe: lo expulsa para adelante y le roba barra de ulti.
@@ -922,6 +1093,8 @@ func recibir_golpe(a: AttackData, dir: int) -> void:
 		cooldowns[ataque_actual.id] = ataque_actual.cooldown
 	mezcla_paso = 0
 	agarre_frames = 0
+	relato_t = 0
+	derribado_frames = 0
 	ataque_actual = null
 	golpe_disponible = false
 	boton_carga = ""
@@ -992,6 +1165,13 @@ func _contra_al_bloquear() -> void:
 			pelea.efectos.texto("¡CONTRA!", rival.position + Vector2(0, -rival.alto() - 30), Color(1.0, 0.6, 0.2), 26, 40)
 		if c.danio > 0.0:
 			pelea.efectos.texto("-%d" % int(rival.dano_real(c.danio)), rival.position + Vector2(0, -200), Color.WHITE, 22, 45)
+	if datos.contra_anim != "":
+		mordisco_frames = MORDISCO_DURA
+	if datos.contra_cura > 0.0 and vida < datos.vida_maxima:
+		var antes := vida
+		vida = minf(datos.vida_maxima, vida + datos.contra_cura)
+		if pelea:
+			pelea.efectos.texto("+%d" % int(vida - antes), position + Vector2(0, -alto() - 40), Color(0.5, 1.0, 0.5), 24, 45)
 	if not rival.aguantar_golpe(c):
 		rival.recibir_golpe(c, lejos)
 	if datos.lento_al_bloquear > 0 and rival.estado != Estado.KO:
@@ -1053,7 +1233,7 @@ func hurtboxes() -> Array[Rect2]:
 		locales = [ataque_actual.hurtbox_ataque]
 	if estado == Estado.ATACANDO and ataque_actual and not ataque_actual.es_proyectil and frame_estado > f_startup:
 		var h := ataque_golpe().hitbox
-		if h.has_area() and not ataque_actual.corte_pantalla:
+		if h.has_area() and not ataque_actual.corte_pantalla and not ataque_actual.auto_fuego and ataque_actual.relato.is_empty():
 			locales.append(Rect2(h.position.x, h.position.y + 4, h.size.x * 0.8, maxf(h.size.y - 8, 6)))
 	for c in locales:
 		res.append(a_mundo(c))
@@ -1156,6 +1336,11 @@ func _dibujar_extras() -> void:
 		draw_circle(Vector2.ZERO, hb.size.x * 0.55 * (0.6 + t * 0.4), Color(1, 1, 1, 0.35 * (1.0 - t * 0.5)))
 		draw_circle(Vector2.ZERO, hb.size.x * 0.25, Color(1, 1, 1, 0.85 * (1.0 - t * 0.6)))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# Flash de la selfie (agarre de Mateo).
+	if estado == Estado.ATACANDO and ataque_actual and ataque_actual.agarre_flash > 0 and agarre_frames > 0 and agarre_frames <= ataque_actual.agarre_flash:
+		var q := float(agarre_frames) / ataque_actual.agarre_flash
+		draw_circle(Vector2(66, -172), 95.0 * (1.2 - q * 0.4), Color(1, 1, 1, 0.45 * q))
+		draw_circle(Vector2(66, -172), 34.0 * q, Color(1, 1, 1, 0.95 * q))
 	if lentitud_frames > 0:
 		var c := Vector2(0, -alto() - 18)
 		draw_circle(c, 11.0, Color(0.25, 0.15, 0.45))
@@ -1201,6 +1386,9 @@ func _frame(nombre: String, i := 0) -> Texture2D:
 
 ## Dibuja el personaje con sus sprites (4 frames por animación).
 func _dibujar_sprite() -> void:
+	if estado == Estado.ATACANDO and ataque_actual and ataque_actual.auto_fuego:
+		_dibujar_auto()
+		return
 	var espejar := false  # dibujar de espaldas (moonwalk)
 	var anim := "idle"
 	var idx := int(frame_estado / 10.0) % 4
@@ -1237,6 +1425,10 @@ func _dibujar_sprite() -> void:
 		Estado.CARGANDO:
 			anim = "kick" if boton_carga == "patada" else "punch"
 			idx = 0
+			# Con el golpe ya cargado, la preparación del cargado (el monitor).
+			var ac := datos.ataque(boton_carga + "_cargada")
+			if ac and ac.anim != "" and carga_lista():
+				anim = ac.anim
 		Estado.HITSTUN:
 			anim = "hit"
 			idx = clampi(int(float(frame_estado) / maxf(1.0, stun) * 4.0), 0, 3)
@@ -1276,6 +1468,13 @@ func _dibujar_sprite() -> void:
 			if at and at.agachado and at.anim_activo == "" and frame_estado <= f_startup:
 				anim = "crouch"
 				idx = 1
+	# Contragolpe del bloqueo con dibujo propio (el mordisco de Mr. Increíble).
+	if mordisco_frames > 0 and estado in [Estado.BLOCKSTUN, Estado.BLOQUEANDO, Estado.QUIETO, Estado.AGACHADO]:
+		anim = datos.contra_anim
+		idx = clampi(int(float(MORDISCO_DURA - mordisco_frames) / MORDISCO_DURA * 4.0), 0, 3)
+	if derribado_frames > 0 and estado == Estado.HITSTUN:
+		anim = "ko"
+		idx = 3
 	if lentitud_frames > 0:
 		tinte = Color(0.75, 0.6, 1.0)
 	if invertido_frames > 0:  # drogado: cambia de color todo el tiempo
@@ -1289,6 +1488,46 @@ func _dibujar_sprite() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(-e if espejar else e, e))
 	draw_texture(tex, -datos.sprite_pies, tinte)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Escupefuego de Mateo: el auto entra de culo desde atrás, acelera y larga la
+## llamarada. La cola queda siempre en el mismo lugar, donde empieza la hitbox.
+const AUTO_COLA := Vector2(500, 380)  # cola y ruedas, en píxeles de la tira "auto"
+func _dibujar_auto() -> void:
+	var autos: Array = datos.sprites.get("auto", [])
+	var llamas: Array = datos.sprites.get("llama", [])
+	if autos.size() < 4 or llamas.size() < 4:
+		return
+	var f := frame_estado
+	var h := ataque_actual.hitbox
+	var e := datos.sprite_escala
+	var entra := clampf(1.0 - float(f) / maxf(1.0, f_startup * 0.4), 0.0, 1.0)
+	var sale := clampf((float(f - f_startup - f_active) / maxf(1.0, f_recovery) - 0.5) * 2.0, 0.0, 1.0)
+	var idx := 0
+	if f > f_startup * 0.4:
+		idx = 1 if f <= f_startup * 0.7 else 2
+	if en_activo():
+		idx = 3 if int(f / 2.0) % 2 == 0 else 2
+	elif f > f_startup + f_active:
+		idx = 1 if sale <= 0.0 else 0
+	var tinte := Color.WHITE
+	if lentitud_frames > 0:
+		tinte = Color(0.75, 0.6, 1.0)
+	if flash > 0 and flash % 2 == 0:
+		tinte = Color(1.0, 0.45, 0.45)
+	var corre := -260.0 * entra * entra - 320.0 * sale * sale
+	draw_set_transform(Vector2(h.position.x + corre, 0), 0.0, Vector2(e, e))
+	draw_texture(autos[idx], -AUTO_COLA, tinte)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if en_activo():
+		var t := f - f_startup
+		var i := 0 if t <= 2 else (1 if t <= 4 else 2 + int(t / 3.0) % 2)
+		if f_active - t < 4:
+			i = 1
+		var tex := llamas[i] as Texture2D
+		var k := h.size.x / tex.get_width()
+		var y := -22.0 - 14.0 * k  # la boca del caño
+		draw_texture_rect(tex, Rect2(h.position.x - 4.0, y - tex.get_height() * k / 2.0, h.size.x, tex.get_height() * k), false)
 
 
 ## Especiales y ulti usan su propia tira (especial_1, especial_2, ulti);
@@ -1314,10 +1553,13 @@ func _frame_ataque(anim: String) -> int:
 	# 3 = lo empuja.
 	if a.agarre_espera > 0:
 		if agarre_frames > 0:
-			return 2 if agarre_frames <= a.agarre_ventana else 1
+			return 2 if agarre_frames <= maxi(a.agarre_ventana, a.agarre_flash) else 1
 		if agarre_hecho:
 			return 3
 		return 0 if f <= fin_activo else 1
+	# Storytime: 0 a 2 = filmándose, 3 = el pulgar para arriba del remate.
+	if not a.relato.is_empty():
+		return 3 if f > fin_activo + 12 and golpes_dados > 0 else 0
 	# Música de Delphi: 0 = tira el vinilo, 1 = señala arriba, 2 = suelta la gallina.
 	if not a.mezcla.is_empty():
 		if f <= f_startup:
@@ -1327,6 +1569,16 @@ func _frame_ataque(anim: String) -> int:
 		if mezcla_paso == 1 or mezcla_paso == 2 or (mezcla_paso == 3 and mezcla_t < a.mezcla_espera_2 - 7):
 			return 1
 		return 2 if f - fin_activo < f_recovery * 0.6 else 3
+	# Rollback: 0 = empuja y salta, 1 = se desliza, 2 = toca el teclado, 3 = listo.
+	if a.rollback_frames > 0:
+		if f <= fin_activo:
+			return 0 if f <= f_startup + 5 else 1
+		return 2 if f - fin_activo < f_recovery * 0.75 else 3
+	# DELETE sin WHERE: 0 = escribe, 1 = aprieta Enter, 2 = se da cuenta, 3 = se agarra la cabeza.
+	if a.zona_ancho > 0.0:
+		if f <= f_startup:
+			return 0 if f <= f_startup * 0.75 else 1
+		return 2 if f <= fin_activo else 3
 	# Lanzazos encadenados: el brazo va y vuelve en cada uno.
 	if a.anim_por_golpe:
 		if f <= f_startup:

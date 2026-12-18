@@ -141,7 +141,7 @@ func leer() -> InputFrame:
 ## sale, aprieta bloqueo adentro de la ventana.
 func _escapar_agarre(f: InputFrame) -> void:
 	var quedan := yo.rival.agarre_frames
-	if quedan <= 0:
+	if quedan <= 0 or yo.rival.ataque_actual.agarre_ventana <= 0:
 		return
 	if _frame_escape == -1:
 		var ventana := yo.rival.ataque_actual.agarre_ventana
@@ -297,6 +297,12 @@ func _decidir(r: Dictionary) -> void:
 		for id: String in ids:
 			var a := yo.datos.ataque(id)
 			if a == null or yo.cooldowns.get(id, 0) > 0:
+				continue
+			if a.rollback_frames > 0:
+				# El rollback solo sirve si hace poco le pegaron fuerte.
+				if yo.perdida_reciente(a.rollback_frames) >= 60.0:
+					_poner([{"n": 1, "pres": [id]}, {"n": 12}])
+					return
 				continue
 			var de_lejos := a.es_proyectil or a.es_rayo or a.invoca != ""
 			if (de_lejos and d > 200.0) or (not de_lejos and d <= _alcance(a) + CUERPO):

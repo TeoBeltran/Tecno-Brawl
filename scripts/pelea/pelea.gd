@@ -6,7 +6,24 @@ signal volver_al_menu
 ## Modo Torre: terminó la pelea (true si ganó el J1).
 signal torre_terminada(gano: bool)
 
-enum EstadoPelea { INTRO, PELEA, FIN_ROUND, FIN_PARTIDA }
+## ENTRADA: al empezar el combate cada uno entra caminando desde su esquina.
+enum EstadoPelea { INTRO, PELEA, FIN_ROUND, FIN_PARTIDA, ENTRADA }
+
+## Dónde arranca cada round cada uno, desde dónde entra (afuera de la pantalla)
+## y cuántos frames tarda en llegar (60 = 1 segundo).
+const LUGAR_INICIAL: Array[float] = [420.0, 860.0]
+const ESQUINA: Array[float] = [210.0, 1070.0]
+const ENTRADA_FRAMES := 80
+
+## Cámara: muestra el mundo al doble y sigue a los dos luchadores (con el fondo).
+## Es solo dibujo: daños, alcances y velocidades no cambian.
+const ZOOM := 2.0
+## Altura de la pantalla donde apoyan los pies (0 = arriba, 720 = abajo).
+const PIES_PANTALLA := 640.0
+## Lo máximo que se pueden separar, para que entren los dos en la pantalla.
+const SEPARACION_MAX := 530.0
+## Con un salto la cámara sube hasta esto (en unidades del mundo).
+const CAMARA_SUBE := 35.0
 
 const LIMITE_IZQ := 40.0
 const LIMITE_DER := 1240.0
@@ -42,10 +59,12 @@ var _hashes := {}
 var opciones_pausa: Array[String] = OPCIONES_PAUSA
 
 var mundo: Node2D
-## Fondo de esta pelea (índice en Escenario.FONDOS; -1 = al azar) y cuánto está
-## corrido el mundo para que los pies caigan en el piso de ese fondo.
+## Fondo de esta pelea (índice en Escenario.FONDOS; -1 = al azar).
 var fondo := -1
-var base_mundo := Vector2.ZERO
+## Centro de la cámara (x del mundo), cuánto subió y el temblor de este frame.
+var camara_x := 640.0
+var camara_sube := 0.0
+var temblor := Vector2.ZERO
 var efectos: CapaEfectos
 var hud: Hud
 var luchadores: Array[Luchador] = []
@@ -114,10 +133,8 @@ func _ready() -> void:
 		fondo = Escenario.al_azar()
 		if online:
 			fondo = posmod(hash(datos_p1.nombre + datos_p2.nombre), Escenario.FONDOS.size())
-	var escenario := Escenario.new(fondo)
-	mundo.add_child(escenario)
-	base_mundo = Vector2(0, escenario.corrimiento())
-	mundo.position = base_mundo
+	mundo.add_child(Escenario.new(fondo))
+	mundo.scale = Vector2(ZOOM, ZOOM)
 
 	if datos_p1 == null:
 		datos_p1 = PersonajeGenerico.crear()
@@ -207,8 +224,8 @@ func _empezar_partida() -> void:
 
 
 func _empezar_round() -> void:
-	luchadores[0].reiniciar(420.0, 1)
-	luchadores[1].reiniciar(860.0, -1)
+	luchadores[0].reiniciar(LUGAR_INICIAL[0], 1)
+	luchadores[1].reiniciar(LUGAR_INICIAL[1], -1)
 	for l in luchadores:
 		if l.controlador:
 			l.controlador.reiniciar()
@@ -226,6 +243,27 @@ func _empezar_round() -> void:
 		c.n = 0
 		c.frames = 0
 	_habilitar_input(false)
+	camara_x = 640.0
+	camara_sube = 0.0
+	if round_num == 1:
+		# Solo al empezar el combate; los otros rounds arrancan en el lugar.
+		_mostrar_mensaje("", "", 0)
+		_cambiar_estado(EstadoPelea.ENTRADA)
+		_tick_entrada()
+	else:
+		_anunciar_round()
+
+
+## Entran caminando; al llegar a su lugar arranca la cuenta ("ROUND 1... ¡PELEA!").
+func _tick_entrada() -> void:
+	var t := minf(1.0, float(frames_estado) / ENTRADA_FRAMES)
+	for i in luchadores.size():
+		luchadores[i].entrar_caminando(lerpf(ESQUINA[i], LUGAR_INICIAL[i], t), t >= 1.0)
+	if t >= 1.0:
+		_anunciar_round()
+
+
+func _anunciar_round() -> void:
 	_cambiar_estado(EstadoPelea.INTRO)
 	var ultimo := victorias[0] == ROUNDS_PARA_GANAR - 1 and victorias[1] == ROUNDS_PARA_GANAR - 1
 	_mostrar_mensaje("ROUND FINAL" if ultimo else "ROUND %d" % round_num, "", 65)
@@ -311,6 +349,7 @@ func _paso() -> void:
 	frame_sim += 1
 	efectos.tick()
 	_tick_temblor()
+	_mover_camara()
 	_tick_corte()
 	if mensaje_frames > 0:
 		mensaje_frames -= 1
@@ -332,6 +371,10 @@ func _paso() -> void:
 
 	frames_estado += 1
 	match estado:
+		EstadoPelea.ENTRADA:
+			_tick_entrada()
+			hud.queue_redraw()
+			return  # todavía no hay combate: nadie se puede mover ni pegar
 		EstadoPelea.INTRO:
 			if frames_estado == 70:
 				_mostrar_mensaje("¡PELEA!", "", 40)
@@ -359,6 +402,7 @@ func _paso() -> void:
 
 
 func _tick_combate() -> void:
+	var antes: Array[float] = [luchadores[0].position.x, luchadores[1].position.x]
 	for l in luchadores:
 		l.tick()
 	for p in proyectiles:
@@ -373,10 +417,13 @@ func _tick_combate() -> void:
 	_chequear_golpes()
 	_chequear_proyectiles()
 	_resolver_empuje()
+	_limitar_separacion(antes)
 	_chequear_ko()
 
 
 func _tick_tiempo() -> void:
+	if luchadores[0].relato_t > 0 or luchadores[1].relato_t > 0:
+		return  # durante el "Storytime" de Mateo el reloj espera
 	frames_tiempo += 1
 	if frames_tiempo < 60:
 		return
@@ -509,7 +556,25 @@ func _chequear_golpes() -> void:
 				break
 
 
+## JOIN de Mr. Increíble: si la primera columna pegó y el rival, todavía aturdido,
+## choca contra la otra, recibe el segundo golpe.
+func _chequear_joins() -> void:
+	for p in proyectiles:
+		if p.ataque.proyectil_tipo != "join" or not p.pego or p.segundo or not is_instance_valid(p.pareja):
+			continue
+		var r := p.dueno.rival
+		if r.estado != Luchador.Estado.HITSTUN:
+			continue
+		for caja in r.hurtboxes():
+			if p.pareja.caja().intersects(caja):
+				p.segundo = true
+				_resolver_golpe(p.dueno, r, p.pareja.ataque, p.pareja.position, p.dir)
+				p.apagar_join()
+				break
+
+
 func _chequear_proyectiles() -> void:
+	_chequear_joins()
 	# Dos proyectiles que chocan se anulan.
 	for i in proyectiles.size():
 		for j in range(i + 1, proyectiles.size()):
@@ -541,7 +606,8 @@ func _chequear_proyectiles() -> void:
 					for q in proyectiles:
 						if q != p and q.dueno == p.dueno and q.ataque == p.ataque:
 							q.ya_pego = true
-				_resolver_golpe(p.dueno, defensor, _con_bonus_tirada(p), p.position, p.dir)
+				p.salpicar(false)
+				p.pego = _resolver_golpe(p.dueno, defensor, _con_bonus_tirada(p), p.position, p.dir)
 				break
 		if p.position.x < -450.0 or p.position.x > 1730.0:
 			p.vivo = false
@@ -656,6 +722,8 @@ func _resolver_golpe_interno(atacante: Luchador, defensor: Luchador, a: AttackDa
 	var etiqueta := "¡AGARRE!" if a.es_agarre else "¡HIT!"
 	if a.id.ends_with("_cargada"):
 		etiqueta = "¡CARGADO!"
+	if a.etiqueta != "":
+		etiqueta = a.etiqueta
 	efectos.texto(etiqueta, punto, Color(1.0, 0.9, 0.2), 34)
 	# En verde si viene con el extra del gas del Psico.
 	var col_dano := Color(0.45, 1.0, 0.35) if atacante.gas_frames > 0 else Color.WHITE
@@ -667,8 +735,20 @@ func _resolver_golpe_interno(atacante: Luchador, defensor: Luchador, a: AttackDa
 		c.frames = 90
 		if c.n == 3:
 			Sonido.tocar("voz_combo")
+	_chequear_dialogo_golpe(atacante, a)
 	_chequear_dialogo_combo(atacante)
 	return true
+
+
+## Frase que sale a veces al pegar un golpe básico (Mr. Increíble). Es solo el
+## globo: no cambia nada de la pelea, así que puede ser al azar.
+func _chequear_dialogo_golpe(l: Luchador, a: AttackData) -> void:
+	if l.datos.dialogo_golpe == "" or not (a.id.begins_with("pina") or a.id.begins_with("patada")):
+		return
+	if frame_sim < l.proximo_dialogo_golpe or randf() >= l.datos.dialogo_golpe_chance:
+		return
+	l.proximo_dialogo_golpe = frame_sim + l.datos.dialogo_golpe_cada
+	efectos.dialogo(l, l.datos.dialogo_golpe, 80)
 
 
 ## 3 golpes que conectan en menos de 2 segundos: el personaje dice su frase de
@@ -677,7 +757,7 @@ const COMBO_DIALOGO_FRAMES := 120
 
 
 func _chequear_dialogo_combo(l: Luchador) -> void:
-	if l.datos.dialogo_combo == "":
+	if l.datos.dialogo_combo == "" or (l.ataque_actual and l.ataque_actual.sin_dialogo_combo):
 		return
 	var ahora := frame_sim
 	l.golpes_recientes.append(ahora)
@@ -714,7 +794,7 @@ func _con_bonus_tirada(p: Proyectil) -> AttackData:
 
 
 func _escalar_combo(atacante: Luchador, a: AttackData, n: int) -> AttackData:
-	if n <= 1:
+	if n <= 1 or a.sin_escalado:
 		return a
 	var actual := atacante.ataque_actual
 	if actual and (actual.id == "ulti" or actual.golpes > 1 or actual.secuencia.size() > 0):
@@ -727,7 +807,36 @@ func _escalar_combo(atacante: Luchador, a: AttackData, n: int) -> AttackData:
 	return b
 
 
-## Segundo golpe del agarre del Capitán Delphi ("End!").
+## JOIN de Mr. Increíble: la columna que avanza y la que espera detrás del rival.
+func lanzar_join(l: Luchador, a: AttackData) -> void:
+	var mueve := lanzar_proyectil(l, a.join[0])
+	var fija := lanzar_proyectil(l, a.join[1])
+	var lejos := minf(absf(l.rival.position.x - l.position.x) + a.join_detras, a.join_alcance)
+	fija.position.x = clampf(l.position.x + l.mirando * lejos, LIMITE_IZQ, LIMITE_DER)
+	fija.ya_pego = true  # no pega sola: ver _chequear_joins
+	mueve.pareja = fija
+	fija.pareja = mueve
+
+
+## Ulti de Mr. Increíble: se borra lo que quedó adentro de la zona.
+func borrar_zona(l: Luchador, a: AttackData) -> void:
+	efectos.borrados.append({"x": l.zona_x, "ancho": a.zona_ancho, "vida": CapaEfectos.BORRADO_DURA})
+	temblar(14, 8.0)
+	Sonido.tocar("rayo")
+	var r := l.rival
+	if r.estado != Luchador.Estado.KO and absf(r.position.x - l.zona_x) <= a.zona_ancho / 2.0:
+		_resolver_golpe(l, r, a, r.position + Vector2(0, -120), l.mirando)
+
+
+## Un golpe del "Storytime" de Mateo: a oscuras, no se ve qué le pega.
+func golpe_de_relato(l: Luchador, a: AttackData, i: int, ultimo: bool) -> void:
+	l.golpes_dados += 1
+	efectos.fogonazos.append({"pos": l.rival.position + Vector2((i % 2) * 36.0 - 18.0, -115.0 + i * 12.0), "vida": CapaEfectos.FOGONAZO_DURA, "grande": ultimo})
+	_resolver_golpe(l, l.rival, a, l.rival.position + Vector2(0, -150), l.mirando)
+	temblar(18 if ultimo else 8, 9.0 if ultimo else 6.0)
+
+
+## Segundo golpe del agarre del Capitán Delphi ("End!") y empujón de la selfie de Mateo.
 func golpe_de_agarre(l: Luchador, a: AttackData) -> void:
 	_resolver_golpe(l, l.rival, a, l.rival.position + Vector2(0, -120), l.mirando)
 
@@ -752,7 +861,7 @@ func lanzar_proyectil(l: Luchador, a: AttackData) -> Proyectil:
 			"cae":
 				# Cae desde arriba justo donde está el rival ahora.
 				var dx := (i - (maxi(1, a.proyectil_cantidad) - 1) / 2.0) * a.proyectil_separacion
-				p.position = Vector2(l.rival.position.x + dx, 150.0 if a.proyectil_visible_esperando else -80.0)
+				p.position = Vector2(l.rival.position.x + dx, 350.0 if a.proyectil_visible_esperando else -80.0)
 				p.vel = Vector2(0.0, 4.0)
 				p.gravedad = a.proyectil_gravedad
 				p.espera = a.proyectil_espera
@@ -835,7 +944,7 @@ func cortar_pantalla(y: float, quien: Luchador) -> void:
 	mundo.move_child(efectos, -1)
 	corte_frames = CORTE_DURACION
 	corte.visible = true
-	(corte.material as ShaderMaterial).set_shader_parameter("corte_y", (y + base_mundo.y) / 720.0)
+	(corte.material as ShaderMaterial).set_shader_parameter("corte_y", (y * ZOOM + mundo.position.y) / 720.0)
 	Sonido.tocar("rayo")
 	temblar(14, 8.0)
 
@@ -910,13 +1019,50 @@ func temblar(frames: int, fuerza: float) -> void:
 	temblor_fuerza = maxf(temblor_fuerza, fuerza)
 
 
+## La cámara va al medio de los dos, sin pasarse de los bordes del fondo, y sube
+## un poco cuando alguno salta.
+func _mover_camara() -> void:
+	var xa := luchadores[0].position.x
+	var xb := luchadores[1].position.x
+	var mitad := 640.0 / ZOOM
+	if estado != EstadoPelea.ENTRADA:
+		camara_x = lerpf(camara_x, (xa + xb) / 2.0, 0.2)
+		# nunca dejar a ninguno afuera
+		camara_x = clampf(camara_x, maxf(xa, xb) + 50.0 - mitad, minf(xa, xb) - 50.0 + mitad)
+	camara_x = clampf(camara_x, mitad - 8.0, 1280.0 - mitad + 8.0)
+	var alto_salto := Luchador.SUELO_Y - minf(luchadores[0].position.y, luchadores[1].position.y)
+	camara_sube = lerpf(camara_sube, clampf(alto_salto - 60.0, 0.0, CAMARA_SUBE), 0.2)
+	mundo.position = Vector2(640.0 - camara_x * ZOOM, PIES_PANTALLA + (camara_sube - Luchador.SUELO_Y) * ZOOM) + temblor
+
+
+## La parte del mundo que se ve ahora (para que los textos no queden afuera).
+func vista() -> Rect2:
+	return Rect2(-mundo.position / ZOOM, Vector2(1280, 720) / ZOOM)
+
+
+## Si se separan más de lo que entra en la pantalla, frena al que se alejó.
+func _limitar_separacion(antes: Array[float]) -> void:
+	var a := luchadores[0]
+	var b := luchadores[1]
+	var sobra := absf(b.position.x - a.position.x) - SEPARACION_MAX
+	if sobra <= 0.0:
+		return
+	var s := signf(b.position.x - a.position.x)
+	var alejo_a := maxf(0.0, (antes[0] - a.position.x) * s)
+	var alejo_b := maxf(0.0, (b.position.x - antes[1]) * s)
+	var total := alejo_a + alejo_b
+	var parte_a := alejo_a / total if total > 0.0 else 0.5
+	a.position.x += s * sobra * parte_a
+	b.position.x -= s * sobra * (1.0 - parte_a)
+
+
 func _tick_temblor() -> void:
 	if temblor_frames > 0:
 		temblor_frames -= 1
-		mundo.position = base_mundo + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * temblor_fuerza
+		temblor = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * temblor_fuerza
 		if temblor_frames == 0:
 			temblor_fuerza = 0.0
-			mundo.position = base_mundo
+			temblor = Vector2.ZERO
 
 
 # ------------------------------------------------------------------ pausa

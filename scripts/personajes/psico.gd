@@ -134,7 +134,7 @@ static func crear() -> CharacterData:
 		"hitstun": 36, "blockstun": 18, "hitstop": 14,
 		"empuje": 8.0, "lanza": 8.0, "temblor": true,
 		"es_proyectil": true, "proyectil_tipo": "cae", "proyectil_sprite": "aire_cae",
-		"proyectil_cantidad": 3, "proyectil_separacion": 180.0, "proyectil_espera": 150,
+		"proyectil_cantidad": 3, "proyectil_separacion": 180.0, "proyectil_espera": 163,
 		"proyectil_gravedad": 0.8, "proyectil_tamano": Vector2(150, 80),
 		"proyectil_un_golpe": true, "proyectil_visible_esperando": true,
 		"ralentiza_al_usar": true, "ralentiza_frames": 150, "ralentiza_factor": 0.67,

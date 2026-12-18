@@ -187,6 +187,52 @@ var ventanas: Array = []
 ## izquierda y derecha.
 @export var invierte_frames: int = 0
 
+@export_group("Mr. Increíble")
+## JOIN: sale una columna al lado del que lo tira y otra aparece un poco detrás
+## del rival. La primera avanza y pega (join[0]); si el rival termina chocando
+## contra la otra, recibe el segundo golpe (join[1]).
+var join: Array = []
+## Cuánto detrás del rival aparece la otra columna, y hasta dónde llega el JOIN.
+@export var join_detras: float = 95.0
+@export var join_alcance: float = 560.0
+## dialogos[0] si el rival está a la izquierda, dialogos[1] si está a la derecha.
+@export var dialogo_segun_lado: bool = false
+## Este golpe no baja por el escalado de combos.
+@export var sin_escalado: bool = false
+## Rollback: dash hacia atrás (dash_velocidad negativa) y al llegar recupera el
+## daño recibido en los últimos rollback_frames, hasta rollback_tope. Solo pega
+## en los primeros 4 frames del dash. Si lo cortan antes, no se cura.
+@export var rollback_frames: int = 0
+@export var rollback_tope: float = 0.0
+## Ulti "DELETE sin WHERE": ancho de la zona que se marca donde está el rival al
+## tirarla. Al terminar la preparación pega a quien siga adentro.
+@export var zona_ancho: float = 0.0
+
+@export_group("Mateo")
+## Proyectil que va cambiando: cada uso tira el siguiente de la lista (choripán,
+## polenta, choripán...). Vacío = tira siempre el propio ataque.
+var alterna: Array = []
+## Tira que se ve cuando el proyectil revienta: frame 0 en el aire, 2 en el piso.
+@export var proyectil_salpica: String = ""
+## Agarre en dos tiempos: en los últimos frames de la espera sale el flash.
+@export var agarre_flash: int = 0
+## Escupefuego: el luchador se dibuja adentro del auto y la hitbox es la
+## llamarada que sale del caño de escape. El fuego no cuenta como parte del cuerpo.
+@export var auto_fuego: bool = false
+## Ulti "Storytime": golpes del relato, en orden (cada uno con su frase en
+## dialogos y cuándo pega en relato_en). Vacío = no es un relato.
+var relato: Array = []
+## Frame del relato en que dice cada frase y en que pega cada golpe.
+var relato_dice: Array = []
+var relato_en: Array = []
+## Entra en la historia si está en el piso y a esta distancia o menos.
+@export var relato_alcance: float = 0.0
+@export var relato_remate: String = ""
+## Texto al pegar, en vez de "¡HIT!".
+@export var etiqueta: String = ""
+## Sus golpes no cuentan para la frase de los 3 golpes (dialogo_combo).
+@export var sin_dialogo_combo: bool = false
+
 @export_group("Bloqueo de ultis")
 ## No se puede bloquear: solo se esquiva (rayo de Franco, moto de Ian).
 @export var no_bloqueable: bool = false
@@ -206,7 +252,7 @@ var ventanas: Array = []
 ## el rival, después de proyectil_espera), "vehiculo" (entra desde el borde de
 ## atrás y cruza toda la pantalla), "fijo" (queda quieto adelante), "rueda" (cae
 ## en el medio de los dos y rueda hacia el rival) o "salta" (va por el piso
-## dando un saltito cada tanto).
+## dando un saltito cada tanto). "join" y "join_fija": las columnas de Mr. Increíble.
 @export var proyectil_tipo: String = "recto"
 @export var proyectil_cantidad: int = 1
 ## Velocidad vertical inicial de cada proyectil (tipo "arco"), uno por proyectil.

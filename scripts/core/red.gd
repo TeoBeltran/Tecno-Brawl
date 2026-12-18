@@ -24,7 +24,7 @@ const PUERTO := 7777
 const PUERTO_DESCUBRIR := 7778
 ## Las dos PCs tienen que tener la misma versión (si no, la pelea se desincroniza).
 ## Cambiar este texto cada vez que se toquen números de personajes o reglas.
-const VERSION := "1.1-lan1"
+const VERSION := "1.5-lan1"
 const JUEGO := "TecnoBrawl2"
 const SEGUNDOS_CONECTAR := 5.0
 const MS_SALA_VIEJA := 3500

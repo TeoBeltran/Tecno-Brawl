@@ -10,13 +10,14 @@ extends RefCounted
 ##          (se muestra bloqueado hasta la "version").
 ##   fin_titulo / fin_texto: pantalla al completarlo (%s = tu personaje).
 ## Cada piso:
-##   id: personaje (gonza, franco, elias, ian, katana, tizi, fede, psico, delphi, adrian).
+##   id: personaje (gonza, franco, elias, ian, katana, tizi, fede, psico, delphi, increible, mateo, adrian).
 ##   nivel: dificultad interna de la CPU (0 Fácil, 1 Intermedio, 2 Difícil,
 ##          3 Jefe). No se muestra en ningún lado.
 ##   vida: multiplica la vida del rival (opcional).
 ##   por: si el rival está reemplazando a otro personaje (se muestra "por X").
 ##   nota: texto que aparece en la torre cuando te toca ese piso (opcional).
 ##   skin: qué skin del personaje usa (opcional; Franco 1 = FrancoB).
+##   fondo: dónde es la pelea (nombre de la imagen de background/, sin la extensión).
 ##   desbloquea (en el capítulo): qué se desbloquea al completarlo.
 ## Un capítulo se desbloquea al completar el anterior. El progreso se guarda
 ## en la PC (user://progreso.cfg).
@@ -27,9 +28,9 @@ const CAPITULOS := [
 		"fin_titulo": "¡ENTREVISTA SUPERADA!",
 		"fin_texto": "¡Quedaste, %s! Se desbloqueó la Torre Office Park.",
 		"pisos": [
-			{"id": "gonza", "nivel": 0},
-			{"id": "franco", "nivel": 0},
-			{"id": "adrian", "nivel": 1},
+			{"id": "gonza", "nivel": 0, "fondo": "afuera"},
+			{"id": "franco", "nivel": 0, "fondo": "implementaciones"},
+			{"id": "adrian", "nivel": 1, "fondo": "implementaciones"},
 		],
 	},
 	{
@@ -38,15 +39,15 @@ const CAPITULOS := [
 		"fin_texto": "Le ganaste a todos, %s.",
 		"desbloquea": "adrian",  # al terminarla, Doris queda jugable
 		"pisos": [
-			{"id": "katana", "nivel": 0},
-			{"id": "ian", "nivel": 0},
-			{"id": "psico", "nivel": 0},
-			{"id": "tizi", "nivel": 1},
-			{"id": "fede", "nivel": 1},
-			{"id": "elias", "nivel": 1},
-			{"id": "franco", "nivel": 1, "skin": 1},
-			{"id": "gonza", "nivel": 2},
-			{"id": "adrian", "nivel": 2, "vida": 2.0},  # jefe final: el doble de vida
+			{"id": "katana", "nivel": 0, "fondo": "escaleras"},
+			{"id": "ian", "nivel": 0, "fondo": "escaleras"},
+			{"id": "psico", "nivel": 0, "fondo": "escaleras"},
+			{"id": "tizi", "nivel": 1, "fondo": "soporte"},
+			{"id": "fede", "nivel": 1, "fondo": "soporte"},
+			{"id": "elias", "nivel": 1, "fondo": "soporte"},
+			{"id": "franco", "nivel": 1, "skin": 1, "fondo": "soporte"},
+			{"id": "gonza", "nivel": 2, "fondo": "soporte"},
+			{"id": "adrian", "nivel": 2, "vida": 2.0, "fondo": "soporte"},  # jefe final: el doble de vida
 		],
 	},
 	{"id": "capitulo_3", "nombre": "", "pisos": [], "version": "1.0"},
@@ -108,6 +109,10 @@ static func crear_personaje(id: String, skin := 0) -> CharacterData:
 			return PersonajePsico.crear()
 		"delphi":
 			return PersonajeDelphi.crear()
+		"increible":
+			return PersonajeIncreible.crear()
+		"mateo":
+			return PersonajeMateo.crear()
 		"adrian":
 			return PersonajeAdrian.crear()  # jefe final, no se elige
 	return PersonajeGenerico.crear()
@@ -119,6 +124,11 @@ static func crear_rival(i: int) -> CharacterData:
 	var d := crear_personaje(p.id, int(p.get("skin", 0)))
 	d.vida_maxima *= float(p.get("vida", 1.0))
 	return d
+
+
+## Fondo de la pelea del piso i (índice de Escenario; -1 = al azar).
+static func fondo(i: int) -> int:
+	return Escenario.indice(String(piso(i).get("fondo", "")))
 
 
 static func nivel(i: int) -> int:

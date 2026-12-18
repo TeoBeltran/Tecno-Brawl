@@ -171,9 +171,9 @@ static func crear() -> CharacterData:
 		"hitbox": Rect2(), "intervalo_ventanas": 34,
 	})
 	u.ventanas = [
-		_ventana("Access Violation", 80.0, Vector2(240, 110), 48, 0.0),
-		_ventana("Invalid Floating point", 80.0, Vector2(280, 110), 48, 0.0),
-		_ventana("Error: no hay error", 140.0, Vector2(400, 190), 40, 9.0),
+		_ventana("Access Violation", 80.0, Vector2(200, 85), 48, 0.0),
+		_ventana("Invalid Floating point", 80.0, Vector2(220, 85), 48, 0.0),
+		_ventana("Error: no hay error", 140.0, Vector2(300, 130), 40, 9.0),
 	]
 	return d
 

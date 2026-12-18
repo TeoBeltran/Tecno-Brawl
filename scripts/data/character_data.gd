@@ -41,6 +41,15 @@ var contra_empuje := 16.0
 var contra_cada := 0
 var contra_solo_cuerpo := false
 var contra_dialogo := ""
+## Tira que se ve cuando sale el contragolpe (el mordisco de Mr. Increíble) y la
+## vida que recupera con él.
+var contra_anim := ""
+var contra_cura := 0.0
+## Frase que a veces dice al pegar un golpe básico (chance 0 a 1), como mucho
+## una vez cada dialogo_golpe_cada frames.
+var dialogo_golpe := ""
+var dialogo_golpe_chance := 0.0
+var dialogo_golpe_cada := 300
 ## Transformado (Tizi en la ulti): se cura esta parte del daño que hace con sus golpes.
 var cura_por_golpe_transformado := 0.0
 
@@ -110,7 +119,7 @@ func stat_ataque() -> float:
 	for id: String in ids:
 		var a := ataque(id)
 		if a and a.danio > 0.0:
-			total += a.danio
+			total += a.danio * (a.golpes if a.auto_fuego else 1)
 			var sigue := ataque(a.encadena) if a.encadena != "" else null
 			if sigue:  # dash + lanzazos (Capitán Delphi)
 				total += sigue.danio * sigue.golpes
@@ -156,7 +165,7 @@ func stat_rango_especial() -> float:
 			var frames := a.startup + a.active
 			if a.anim_activo != "" or a.dialogo_al_activar or a.secuencia.size() > 0:
 				frames = a.active
-			var dash := absf(a.dash_velocidad) * velocidad_movimiento * frames / velocidad_ataque
+			var dash := maxf(0.0, a.dash_velocidad) * velocidad_movimiento * frames / velocidad_ataque
 			var llega := a.hitbox.position.x + a.hitbox.size.x
 			var sigue := ataque(a.encadena) if a.encadena != "" else null
 			if sigue:  # el dash termina en otro golpe (Capitán Delphi)

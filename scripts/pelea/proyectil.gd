@@ -28,6 +28,13 @@ var texto := ""
 var tirada := 0
 ## Ya tocó el piso ("rueda", "salta" y las ventanas de la ulti de Delphi).
 var en_piso := false
+## JOIN de Mr. Increíble: la otra columna, si el primer golpe pegó (no lo
+## bloquearon), si ya pegó el segundo y los frames que le quedan al desaparecer.
+var pareja: Proyectil = null
+var pego := false
+var segundo := false
+var _apagado := -1
+const JOIN_APAGA := 20
 var _rodado := 0.0
 var _frames_piso := 0
 const SALTITO_CADA := 34      # frames caminando entre saltito y saltito
@@ -45,6 +52,9 @@ func tick() -> void:
 	queue_redraw()
 	if espera > 0:
 		espera -= 1
+		return
+	if ataque.proyectil_tipo == "join" or ataque.proyectil_tipo == "join_fija":
+		_tick_join()
 		return
 	if ataque.proyectil_tipo == "rueda" or ataque.proyectil_tipo == "salta":
 		_tick_por_el_piso()
@@ -77,6 +87,7 @@ func tick() -> void:
 				dueno.pelea.temblar(6, 4.0)
 	elif (tipo == "arco" or tipo == "cae") and position.y >= Luchador.SUELO_Y - _tamano().y / 2.0:
 		vivo = false  # tocó el piso
+		salpicar(true)
 
 
 ## Bola disco y gallina. proyectil_radio = distancia del centro al piso.
@@ -104,6 +115,29 @@ func _tick_por_el_piso() -> void:
 		gravedad = SALTITO_GRAVEDAD
 
 
+## La columna que se mueve va hasta la otra; ahí las dos se juntan y desaparecen.
+func _tick_join() -> void:
+	if _apagado > 0:
+		_apagado -= 1
+		if _apagado == 0:
+			vivo = false
+		return
+	if ataque.proyectil_tipo == "join_fija":
+		return
+	var tope := pareja.position.x - dir * _tamano().x
+	position.x += vel.x
+	if (tope - position.x) * dir <= 0.0:
+		position.x = tope
+		ya_pego = true
+		apagar_join()
+
+
+func apagar_join() -> void:
+	for c: Proyectil in [self, pareja]:
+		if c._apagado < 0:
+			c._apagado = JOIN_APAGA
+
+
 func _tamano() -> Vector2:
 	if ataque.proyectil_tamano != Vector2.ZERO:
 		return ataque.proyectil_tamano
@@ -115,6 +149,15 @@ func caja() -> Rect2:
 	var t := _tamano()
 	var off := Vector2(ataque.proyectil_caja_offset.x * dir, ataque.proyectil_caja_offset.y)
 	return Rect2(position + off - t / 2.0, t)
+
+
+## La polenta de Mateo revienta al pegar (frame 0) o queda el charco (frame 2).
+func salpicar(piso: bool) -> void:
+	var tiras: Array = dueno.datos.sprites.get(ataque.proyectil_salpica, [])
+	if tiras.is_empty() or dueno.pelea == null:
+		return
+	var donde := Vector2(position.x, Luchador.SUELO_Y - 12.0) if piso else position
+	dueno.pelea.efectos.manchas.append({"pos": donde, "tex": tiras[2 if piso else 0], "centro": dueno.datos.sprite_centro_proyectil, "escala": dueno.datos.sprite_escala, "vida": 40 if piso else 14})
 
 
 ## Los que se pueden anular chocando con otro proyectil.
@@ -138,6 +181,9 @@ func _draw() -> void:
 		return
 	if ataque.ventana_texto != "":
 		_dibujar_ventana()
+		return
+	if ataque.proyectil_tipo == "join" or ataque.proyectil_tipo == "join_fija":
+		_dibujar_columna()
 		return
 	var tiras: Array = dueno.datos.sprites.get(ataque.proyectil_sprite, [])
 	if ataque.proyectil_tipo == "rueda" and not tiras.is_empty():
@@ -171,6 +217,33 @@ func _draw() -> void:
 	draw_circle(Vector2.ZERO, r + 6.0 + pulso, Color(c, 0.35))
 	draw_circle(Vector2.ZERO, r, c.lightened(0.3))
 	draw_circle(Vector2.ZERO, r * 0.5, Color.WHITE)
+
+
+## Columna de una tabla (JOIN de Mr. Increíble): el encabezado "id" y sus filas.
+func _dibujar_columna() -> void:
+	var ancho := _tamano().x
+	var alto := 130.0
+	var sale := minf(1.0, frame / 6.0)  # crece desde el piso al aparecer
+	var alfa := 1.0 if _apagado < 0 else float(_apagado) / JOIN_APAGA
+	var piso := Luchador.SUELO_Y - position.y
+	var fuente := ThemeDB.fallback_font
+	var fila := alto * sale / 5.0
+	var r := Rect2(-ancho / 2.0, piso - alto * sale, ancho, alto * sale)
+	if ataque.proyectil_tipo == "join" and _apagado < 0:  # estela
+		for i in range(1, 4):
+			draw_rect(Rect2(r.position - Vector2(dir * i * 13.0, 0), r.size), Color(0.3, 0.6, 1.0, 0.16))
+	draw_rect(r, Color(0.96, 0.97, 1.0, alfa))
+	draw_rect(Rect2(r.position, Vector2(ancho, fila)), Color(0.13, 0.35, 0.75, alfa))
+	for i in 5:
+		var y := r.position.y + fila * i
+		if i > 0:
+			if i % 2 == 0:
+				draw_rect(Rect2(r.position.x, y, ancho, fila), Color(0.82, 0.88, 0.98, alfa))
+			draw_line(Vector2(r.position.x, y), Vector2(r.end.x, y), Color(0.35, 0.45, 0.65, alfa), 1.5)
+		if sale >= 1.0:
+			draw_string(fuente, Vector2(r.position.x, y + fila * 0.74), "id" if i == 0 else str(i),
+				HORIZONTAL_ALIGNMENT_CENTER, ancho, 17, Color(1, 1, 1, alfa) if i == 0 else Color(0.1, 0.12, 0.2, alfa))
+	draw_rect(r, Color(0.06, 0.12, 0.3, alfa), false, 3.0)
 
 
 ## Ventana de error de la ulti del Capitán Delphi.

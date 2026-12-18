@@ -46,14 +46,14 @@ const EQUIPO := [
 	{"id": "psico", "nombre": "El Psico", "stats": [5, 5, 4, 9], "doble_salto": false},
 	{"id": "fede", "nombre": "Fede", "stats": [4, 7, 7, 6], "doble_salto": true},
 	{"id": "tizi", "nombre": "Tizi", "stats": [4, 4, 8, 5], "doble_salto": true},
-	{"id": "mateo", "nombre": "Mateo", "stats": [5, 5, 6, 7], "doble_salto": true},
+	{"id": "mateo", "nombre": "Mateo", "stats": [6, 5, 7, 8], "doble_salto": true},
 	{"id": "gabriel", "nombre": "Gabi", "stats": [6, 5, 5, 6], "doble_salto": false},
 ]
 
 ## Fila 2, después del Aleatorio: personajes futuros (bloqueados, con ícono de color).
 const FUTUROS := [
 	"Puff", "Bombardilo", "Linyera", "Wolverine", "Ojos Locos",
-	"Falso Viernes", "Mr. Increíble", "delphi", "adrian",
+	"Falso Viernes", "increible", "delphi", "adrian",
 ]
 ## Nombre que se muestra en los que todavía no son jugables.
 const NOMBRE_BLOQUEADO := "Próximamente"
@@ -133,7 +133,7 @@ func _armar_slots() -> void:
 		"gonza": PersonajeGonza.crear(), "franco": PersonajeFranco.crear(),
 		"elias": PersonajeElias.crear(), "ian": PersonajeIan.crear(),
 		"katana": PersonajeKatana.crear(), "tizi": PersonajeTizi.crear(), "fede": PersonajeFede.crear(),
-		"psico": PersonajePsico.crear(),
+		"psico": PersonajePsico.crear(), "mateo": PersonajeMateo.crear(),
 	}
 	var n_relleno := 0
 	for e: Dictionary in EQUIPO:
@@ -172,11 +172,12 @@ func _armar_slots() -> void:
 					"stats": [], "datos": null, "libre": false,
 				})
 			continue
-		if nombre == "delphi":
-			var ic_d := _icono("delphi")
+		if nombre == "delphi" or nombre == "increible":
+			var ic_d := _icono(nombre)
+			var dat := Torre.crear_personaje(nombre)
 			slots.append({
-				"nombre": "Capitán Delphi", "icono": ic_d if ic_d else _relleno(n_relleno),
-				"stats": [], "datos": PersonajeDelphi.crear(), "libre": true,
+				"nombre": dat.nombre, "icono": ic_d if ic_d else _relleno(n_relleno),
+				"stats": [], "datos": dat, "libre": true,
 			})
 			continue
 		slots.append({
