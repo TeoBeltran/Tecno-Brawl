@@ -94,7 +94,7 @@ static func crear() -> CharacterData:
 		"agarre_espera": 44, "balanza": true, "sonido_impacto": "agarre",
 	})
 	ag.sub_ataque = _nuevo({
-		"id": "agarre", "nombre": "La balanza", "danio": 95.0, "es_agarre": true, "sin_escalado": true,
+		"id": "agarre", "nombre": "Empujón de la balanza", "danio": 95.0, "es_agarre": true, "sin_escalado": true,
 		"hitstun": 34, "hitstop": 8, "empuje": 14.0, "lanza": 7.0, "temblor": true,
 	})
 	# Especial 1: los dos perros lo llevan a la rastra; muerden una vez cada uno.

@@ -198,7 +198,14 @@ func entrar_caminando(x: float, llego: bool) -> void:
 	vel.x = 0.0 if llego else float(mirando)  # solo para que camine hacia adelante
 	_cambiar(Estado.QUIETO if llego else Estado.CAMINANDO)
 	frame_estado += 1
+	_sonar_pasos()
 	queue_redraw()
+
+
+## Un paso bajito cada vez que apoya un pie.
+func _sonar_pasos() -> void:
+	if estado == Estado.CAMINANDO and frame_estado % 16 == 8:
+		Sonido.tocar("paso")
 
 
 ## Pose de victoria (la Pelea la activa al ganador del round).
@@ -297,6 +304,7 @@ func tick() -> void:
 			_tick_aire()
 		_:
 			_tick_neutral()
+	_sonar_pasos()
 
 	_fisica()
 	_envejecer_buffer()
@@ -532,6 +540,8 @@ func _iniciar_ataque(a: AttackData) -> void:
 ## Sonido al lanzar: el propio del ataque o el genérico según el tipo.
 ## (El de la ulti suena en Pelea.anunciar_ulti y el del proyectil al salir.)
 func _sonido_al_lanzar(a: AttackData) -> void:
+	if Sonido.ataque(datos.nombre, a, "arranca"):
+		return
 	if a.sonido != "":
 		Sonido.tocar(a.sonido)
 	elif a.id == "ulti" or (a.es_proyectil and a.mezcla.is_empty() and a.join.is_empty()):
@@ -607,6 +617,9 @@ func _tick_ataque() -> void:
 	if f == f_startup + 1 and a.transforma:
 		transformar()
 
+	if f == f_startup + 1 and not a.es_proyectil:  # (los proyectiles suenan en Pelea.lanzar_proyectil)
+		Sonido.ataque(datos.nombre, a, "sale")
+
 	if f == f_startup + 1 and a.dialogo_activo != "" and pelea:
 		pelea.efectos.dialogo(self, a.dialogo_activo, 80)
 
@@ -673,9 +686,6 @@ func _tick_ataque() -> void:
 		var ivv := maxi(1, a.intervalo_ventanas)
 		if kv % ivv == 0 and kv / ivv < a.ventanas.size():
 			pelea.lanzar_proyectil(self, a.ventanas[kv / ivv])
-
-	if a.auto_fuego and f == f_startup + 1:
-		Sonido.tocar("llamarada")
 
 	# Lanzazos: un silbido por cada uno (el primero suena al arrancar).
 	if a.anim_por_golpe and en_activo() and f > f_startup + 1 and (f - f_startup - 1) % maxi(1, a.intervalo_golpes) == 0:
@@ -769,7 +779,6 @@ func transformar() -> void:
 		if vida > antes:
 			pelea.efectos.texto("+%d" % int(vida - antes), position + Vector2(0, -alto() - 40), Color(0.5, 1.0, 0.5), 30, 60)
 		pelea.temblar(10, 6.0)
-	Sonido.tocar("ulti")
 
 
 ## Estela detrás del personaje (Monster Rush de Fede): aparece al arrancar el
@@ -811,6 +820,7 @@ func _tick_gas() -> void:
 	if gas_contacto % 60 == 0:
 		rival.vida = maxf(0.0, rival.vida - rival.dano_real(gas_ataque.gas_danio * datos.multiplicador_danio))
 		rival.flash = 6
+		Sonido.tocar("tos")
 		if pelea:
 			pelea.efectos.texto("-%d" % int(gas_ataque.gas_danio * datos.multiplicador_danio), rival.position + Vector2(0, -200), Color(0.6, 1.0, 0.3), 22, 45)
 		if rival.vida <= 0.0:
@@ -1013,7 +1023,7 @@ func _teletransportar(a: AttackData) -> void:
 		return
 	if pelea:
 		pelea.efectos.manchas_tp(position)
-	Sonido.tocar("especial", 1.3)
+	Sonido.tocar("conexion")
 	if atras:
 		position.x = clampf(position.x - mirando * a.tp_escape, min_x, max_x)
 		frame_estado = f_startup + f_active  # sin golpe: pasa a la recuperación
@@ -1216,6 +1226,9 @@ func _contra_al_bloquear() -> void:
 			pelea.efectos.texto("-%d" % int(rival.dano_real(c.danio)), rival.position + Vector2(0, -200), Color.WHITE, 22, 45)
 	if datos.contra_anim != "":
 		mordisco_frames = MORDISCO_DURA
+		Sonido.tocar("mordida")
+	else:
+		Sonido.tocar("impacto")
 	if datos.contra_cura > 0.0 and vida < datos.vida_maxima:
 		var antes := vida
 		vida = minf(datos.vida_maxima, vida + datos.contra_cura)

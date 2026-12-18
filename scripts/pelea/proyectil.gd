@@ -156,6 +156,8 @@ func salpicar(piso: bool) -> void:
 	var tiras: Array = dueno.datos.sprites.get(ataque.proyectil_salpica, [])
 	if tiras.is_empty() or dueno.pelea == null:
 		return
+	if piso:
+		Sonido.tocar("splat", 0.9, -4.0)
 	var donde := Vector2(position.x, Luchador.SUELO_Y - 12.0) if piso else position
 	dueno.pelea.efectos.manchas.append({"pos": donde, "tex": tiras[2 if piso else 0], "centro": dueno.datos.sprite_centro_proyectil, "escala": dueno.datos.sprite_escala, "vida": 40 if piso else 14})
 

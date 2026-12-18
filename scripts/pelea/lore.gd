@@ -48,6 +48,8 @@ func tick() -> void:
 	if t == LANZA and dueno.pelea:
 		for vy in [0.0, -VY_SOBRE, VY_SOBRE]:
 			dueno.pelea.lanzar_sobre(self, ataque.sub_ataque, Vector2(VEL_SOBRE * dir, vy))
+	if t == ESCAPE + 8:
+		Sonido.tocar("humo")
 	if t >= FIN:
 		vivo = false
 

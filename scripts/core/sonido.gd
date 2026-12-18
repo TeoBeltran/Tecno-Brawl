@@ -9,7 +9,8 @@ extends Node
 ## Música de fondo: Sonido.musica("menu") / Sonido.musica("pelea"). Son loops
 ## propios del juego (res://musica/), suenan bajito (VOLUMEN_MUSICA).
 ##
-## Un ataque puede tener su propio sonido: AttackData.sonido (al lanzarlo) y
+## Qué suena en cada ataque de cada personaje: sonidos_ataques.gd. Lo que no está
+## en esa tabla usa lo del ataque: AttackData.sonido (al lanzarlo) y
 ## AttackData.sonido_impacto (al pegar). Si están vacíos, usa los genéricos.
 
 const K := "res://sound/Audio/"
@@ -33,6 +34,63 @@ const SONIDOS := {
 	"derrumbe": [P + "derrumbe.wav"],
 	"bip": [P + "bip.wav"],
 	"ladridos": [P + "ladridos.wav"],
+	# Propios de cada ataque (quién usa cuál: sonidos_ataques.gd).
+	"cachetada": [P + "cachetada.wav"],
+	"chancletazo": [P + "chancletazo.wav"],
+	"guitarrazo": [P + "guitarrazo.wav"],
+	"riff": [P + "riff.wav"],
+	"solo": [P + "solo.wav"],
+	"nota": [P + "nota.wav"],
+	"teclazo": [P + "teclazo.wav"],
+	"teclado": [P + "teclado.wav"],
+	"monitor": [P + "monitor.wav"],
+	"casco": [P + "casco.wav"],
+	"lanza": [P + "lanza.wav"],
+	"escudo": [P + "escudo.wav"],
+	"choque": [P + "choque.wav"],
+	"columnas": [P + "columnas.wav"],
+	"pesas": [P + "pesas.wav"],
+	"panzazo": [P + "panzazo.wav"],
+	"libro": [P + "libro.wav"],
+	"crujido": [P + "crujido.wav"],
+	"mordida": [P + "mordida.wav"],
+	"splat": [P + "splat.wav"],
+	"dentellada": [P + "dentellada.wav"],
+	"gas": [P + "gas.wav"],
+	"tos": [P + "tos.wav"],
+	"telefono": [P + "telefono.wav"],
+	"usb": [P + "usb.wav"],
+	"reinicio": [P + "reinicio.wav"],
+	"balanza": [P + "balanza.wav"],
+	"conexion": [P + "conexion.wav"],
+	"error_ventana": [P + "error_ventana.wav"],
+	"rebobinar": [P + "rebobinar.wav"],
+	"borrado": [P + "borrado.wav"],
+	"soplido": [P + "soplido.wav"],
+	"lata": [P + "lata.wav"],
+	"energia": [P + "energia.wav"],
+	"explosion": [P + "explosion.wav"],
+	"aura": [P + "aura.wav"],
+	"caparazon": [P + "caparazon.wav"],
+	"moto_pasa": [P + "moto_pasa.wav"],
+	"aire_frio": [P + "aire_frio.wav"],
+	"hielo": [P + "hielo.wav"],
+	"espada": [P + "espada.wav"],
+	"corte": [P + "corte.wav"],
+	"latigo": [P + "latigo.wav"],
+	"humo": [P + "humo.wav"],
+	"papel": [P + "papel.wav"],
+	"quemado": [P + "quemado.wav"],
+	"corrida": [P + "corrida.wav"],
+	"marcha": [P + "marcha.wav"],
+	"hee_hee": [P + "hee_hee.wav"],
+	"cosquillas": [P + "cosquillas.wav"],
+	"campana": [P + "campana.wav"],
+	"impacto_patada": [K + "impactPunch_medium_000.ogg", K + "impactPunch_medium_001.ogg", K + "impactPunch_medium_002.ogg", K + "impactPunch_medium_003.ogg", K + "impactPunch_medium_004.ogg"],
+	"error_cartel": [K + "error_003.ogg", K + "error_005.ogg", K + "error_007.ogg"],
+	"chasquido": [K + "click_004.ogg", K + "click_005.ogg"],
+	"vidrio": [K + "impactGlass_heavy_000.ogg", K + "impactGlass_heavy_001.ogg", K + "impactGlass_heavy_003.ogg"],
+	"paso": [K + "footstep_concrete_000.ogg", K + "footstep_concrete_001.ogg", K + "footstep_concrete_002.ogg", K + "footstep_concrete_003.ogg", K + "footstep_concrete_004.ogg"],
 	"vinilo": [P + "vinilo.wav"],
 	"bola_disco": [P + "bola_disco.wav"],
 	"gallina": [P + "gallina.wav"],
@@ -73,7 +131,14 @@ const VOLUMEN := {
 	"golpe_aire": -6.0, "golpe_fuerte_aire": -4.0,
 	"salto": -8.0, "aterrizaje": -6.0, "menu_mover": -6.0,
 	"especial": -4.0, "proyectil": -4.0,
+	"paso": -15.0, "telefono": -7.0, "balanza": -6.0, "reinicio": -4.0, "usb": -4.0,
+	"riff": -3.0, "solo": -4.0, "energia": -3.0, "aura": -4.0, "aire_frio": -5.0,
+	"rebobinar": -5.0, "caparazon": -4.0, "conexion": -5.0, "error_ventana": -3.0,
+	"cosquillas": -4.0, "hee_hee": -2.0, "campana": -4.0, "teclado": -2.0, "gas": -2.0,
 }
+
+## Los que suenan más graves (< 1) o más agudos (> 1) que el archivo.
+const TONO := {"impacto_patada": 0.84}
 
 ## Los que no cambian de tono al azar (voces y menús).
 const SIN_VARIACION := ["voz_", "menu_"]
@@ -144,9 +209,19 @@ func tocar(nombre: String, tono := 1.0, volumen_db := 0.0) -> float:
 	var variacion := 0.0
 	if not (nombre.begins_with(SIN_VARIACION[0]) or nombre.begins_with(SIN_VARIACION[1])):
 		variacion = 0.06
-	p.pitch_scale = tono * randf_range(1.0 - variacion, 1.0 + variacion)
+	p.pitch_scale = tono * float(TONO.get(nombre, 1.0)) * randf_range(1.0 - variacion, 1.0 + variacion)
 	p.play()
 	return p.stream.get_length() / p.pitch_scale
+
+
+## Sonido propio de un ataque, según la tabla de sonidos_ataques.gd. momento:
+## "arranca", "sale" o "pega". Devuelve false si no tiene (se usa el genérico).
+func ataque(personaje: String, a: AttackData, momento: String) -> bool:
+	var nombre := SonidosAtaques.buscar(personaje, a, momento)
+	if nombre == "":
+		return false
+	tocar(nombre)
+	return true
 
 
 func _streams(nombre: String) -> Array:

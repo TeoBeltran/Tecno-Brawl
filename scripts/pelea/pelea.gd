@@ -712,10 +712,14 @@ func _resolver_golpe_interno(atacante: Luchador, defensor: Luchador, a: AttackDa
 	hitstop = maxi(hitstop, a.hitstop)
 	if a.temblor:
 		temblar(8, 6.0)
-	if a.sonido_impacto != "":
+	if Sonido.ataque(atacante.datos.nombre, a, "pega"):
+		pass
+	elif a.sonido_impacto != "":
 		Sonido.tocar(a.sonido_impacto)
 	elif a.temblor or a.es_agarre or a.id.ends_with("_cargada"):
 		Sonido.tocar("impacto_fuerte")
+	elif a.id.begins_with("patada"):
+		Sonido.tocar("impacto_patada")
 	else:
 		Sonido.tocar("impacto")
 
@@ -887,7 +891,8 @@ func lanzar_proyectil(l: Luchador, a: AttackData) -> Proyectil:
 		proyectiles.append(p)
 		ultimo = p
 	mundo.move_child(efectos, -1)
-	Sonido.tocar(a.sonido if a.id.begins_with("mezcla") else "proyectil")
+	if not Sonido.ataque(l.datos.nombre, a, "sale"):
+		Sonido.tocar(a.sonido if a.id.begins_with("mezcla") else "proyectil")
 	return ultimo
 
 
@@ -897,11 +902,11 @@ func invocar(l: Luchador, a: AttackData) -> void:
 	lo.dueno = l
 	lo.ataque = a
 	lo.dir = l.mirando
+	Sonido.tocar("humo")
 	lo.position = Vector2(clampf(l.position.x + l.mirando * 90.0, LIMITE_IZQ, LIMITE_DER), Luchador.SUELO_Y)
 	mundo.add_child(lo)
 	invocaciones.append(lo)
 	mundo.move_child(efectos, -1)
-	Sonido.tocar("especial")
 
 
 ## Sobres de Lore: muy rápidos, solo se borran al pegar o al tocar un borde.
@@ -916,7 +921,8 @@ func lanzar_sobre(lo: Lore, a: AttackData, vel: Vector2) -> void:
 	mundo.add_child(p)
 	proyectiles.append(p)
 	mundo.move_child(efectos, -1)
-	Sonido.tocar("proyectil")
+	if a == lo.ataque.sub_ataque and vel.y == 0.0:  # salen los tres juntos: suena uno
+		Sonido.ataque(lo.dueno.datos.nombre, a, "sale")
 
 
 ## Ulti de Adrian: un cartel que vuela corto hacia el rival.
@@ -931,6 +937,7 @@ func lanzar_cartel(l: Luchador, u: AttackData, i: int) -> void:
 	p.vel = Vector2(a.proyectil_velocidad * l.mirando, 0.0)
 	p.vida = u.cartel_vida
 	p.texto = String(u.carteles[i])
+	Sonido.ataque(l.datos.nombre, a, "sale")
 	mundo.add_child(p)
 	proyectiles.append(p)
 	mundo.move_child(efectos, -1)

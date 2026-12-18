@@ -155,7 +155,7 @@ static func crear() -> CharacterData:
 		_nuevo({"id": "ulti", "danio": 60.0, "hitstun": 40, "hitstop": 5, "empuje": 0.0, "sin_escalado": true,
 			"dialogos": ["Viernes, 17:59..."], "etiqueta": "¡PUM!", "temblor": true}),
 		_nuevo({"id": "ulti", "danio": 60.0, "hitstun": 40, "hitstop": 5, "empuje": 0.0, "sin_escalado": true,
-			"dialogos": ["...alguien tocó producción..."], "etiqueta": "¡CRASH!", "temblor": true}),
+			"dialogos": ["...alguien tocó producción..."], "etiqueta": "¡CRASH!", "temblor": true, "sonido_impacto": "vidrio"}),
 		_nuevo({"id": "ulti", "danio": 180.0, "hitstun": 60, "hitstop": 14, "empuje": 0.0, "sin_escalado": true,
 			"dialogos": ["...y no había backup"], "etiqueta": "¡PUUUM!", "temblor": true, "sonido_impacto": "derrumbe"}),
 	]
